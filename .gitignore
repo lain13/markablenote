@@ -1,0 +1,19 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+.vscode/
+*.DotSettings.user
+TestResults/
+
+# Node
+node_modules/
+npm-debug.log
+
+# Monaco copied from npm
+MarkableNote/Assets/monaco/
+
+# User settings
+appsettings.local.json

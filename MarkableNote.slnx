@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="MarkableNote.Core/MarkableNote.Core.csproj" />
+  <Project Path="MarkableNote.Tests/MarkableNote.Tests.csproj" />
+  <Project Path="MarkableNote/MarkableNote.csproj" />
+</Solution>

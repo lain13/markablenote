@@ -15,10 +15,10 @@ internal static class DependencyInjection
         services.AddSingleton<IMarkdownService, MarkdownService>();
         services.AddSingleton<ISearchService, SearchService>();
 
+        services.AddSingleton<EditorViewModel>();
         services.AddSingleton<MainViewModel>();
         services.AddTransient<NoteListViewModel>();
         services.AddTransient<TagTreeViewModel>();
-        services.AddTransient<EditorViewModel>();
         services.AddTransient<SettingsViewModel>();
 
         return services;

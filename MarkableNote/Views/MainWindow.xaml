@@ -1,14 +1,39 @@
 <Window x:Class="MarkableNote.Views.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:MarkableNote.Controls"
         Title="{Binding Title}"
         Width="1200"
         Height="800"
         WindowStartupLocation="CenterScreen">
-    <Grid>
-        <TextBlock Text="MarkableNote"
-                   HorizontalAlignment="Center"
-                   VerticalAlignment="Center"
-                   FontSize="24" />
-    </Grid>
+    <DockPanel>
+        <StatusBar DockPanel.Dock="Bottom">
+            <StatusBarItem>
+                <TextBlock>
+                    <Run Text="Editor Ready: " />
+                    <Run Text="{Binding Editor.IsEditorReady}" />
+                </TextBlock>
+            </StatusBarItem>
+            <Separator />
+            <StatusBarItem>
+                <TextBlock>
+                    <Run Text="Dirty: " />
+                    <Run Text="{Binding Editor.IsDirty}" />
+                </TextBlock>
+            </StatusBarItem>
+            <Separator />
+            <StatusBarItem>
+                <TextBlock>
+                    <Run Text="Line " />
+                    <Run Text="{Binding Editor.CursorLine}" />
+                    <Run Text=", Column " />
+                    <Run Text="{Binding Editor.CursorColumn}" />
+                </TextBlock>
+            </StatusBarItem>
+        </StatusBar>
+
+        <Grid>
+            <controls:MonacoEditorControl DataContext="{Binding Editor}" />
+        </Grid>
+    </DockPanel>
 </Window>

@@ -2,26 +2,85 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:MarkableNote.Controls"
+        xmlns:models="clr-namespace:MarkableNote.Core.Models;assembly=MarkableNote.Core"
         Title="{Binding Title}"
-        Width="1200"
-        Height="800"
+        Width="1280"
+        Height="820"
+        MinWidth="960"
+        MinHeight="640"
         WindowStartupLocation="CenterScreen">
-    <DockPanel>
-        <StatusBar DockPanel.Dock="Bottom">
+
+    <Window.Resources>
+        <HierarchicalDataTemplate DataType="{x:Type models:Tag}"
+                                  ItemsSource="{Binding Children}">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{Binding Name}" />
+                <TextBlock Text="  " />
+                <TextBlock Text="{Binding NoteCount}"
+                           Opacity="0.55" />
+            </StackPanel>
+        </HierarchicalDataTemplate>
+    </Window.Resources>
+
+    <DockPanel Background="#1E1E1E">
+
+        <Border DockPanel.Dock="Top"
+                Height="44"
+                Background="#252526"
+                BorderBrush="#333333"
+                BorderThickness="0,0,0,1">
+            <DockPanel LastChildFill="True">
+                <TextBlock Text="MarkableNote"
+                           Foreground="#F0F0F0"
+                           FontSize="16"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center"
+                           Margin="16,0,24,0" />
+
+                <StackPanel Orientation="Horizontal"
+                            VerticalAlignment="Center">
+                    <TextBlock Text="Theme:"
+                               Foreground="#CCCCCC"
+                               VerticalAlignment="Center"
+                               Margin="0,0,6,0" />
+                    <ComboBox Width="100"
+                              SelectedValue="{Binding Editor.EditorTheme, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                              SelectedValuePath="Content">
+                        <ComboBoxItem Content="vs-dark" />
+                        <ComboBoxItem Content="vs" />
+                        <ComboBoxItem Content="hc-black" />
+                    </ComboBox>
+
+                    <CheckBox Content="Read only"
+                              Foreground="#CCCCCC"
+                              IsChecked="{Binding Editor.IsReadOnly, Mode=TwoWay}"
+                              VerticalAlignment="Center"
+                              Margin="16,0,0,0" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <StatusBar DockPanel.Dock="Bottom"
+                   Background="#007ACC"
+                   Foreground="White">
             <StatusBarItem>
                 <TextBlock>
                     <Run Text="Editor Ready: " />
                     <Run Text="{Binding Editor.IsEditorReady}" />
                 </TextBlock>
             </StatusBarItem>
+
             <Separator />
+
             <StatusBarItem>
                 <TextBlock>
                     <Run Text="Dirty: " />
                     <Run Text="{Binding Editor.IsDirty}" />
                 </TextBlock>
             </StatusBarItem>
+
             <Separator />
+
             <StatusBarItem>
                 <TextBlock>
                     <Run Text="Line " />
@@ -30,10 +89,161 @@
                     <Run Text="{Binding Editor.CursorColumn}" />
                 </TextBlock>
             </StatusBarItem>
+
+            <Separator />
+
+            <StatusBarItem>
+                <TextBlock Text="{Binding Editor.CurrentNote.FileName}" />
+            </StatusBarItem>
         </StatusBar>
 
         <Grid>
-            <controls:MonacoEditorControl DataContext="{Binding Editor}" />
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="220" MinWidth="160" />
+                <ColumnDefinition Width="5" />
+                <ColumnDefinition Width="320" MinWidth="220" />
+                <ColumnDefinition Width="5" />
+                <ColumnDefinition Width="*" MinWidth="360" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Left panel: navigation / placeholder tag tree -->
+            <Border Grid.Column="0"
+                    Background="#252526"
+                    BorderBrush="#333333"
+                    BorderThickness="0,0,1,0">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top"
+                               Text="Navigation"
+                               Foreground="#F0F0F0"
+                               FontWeight="SemiBold"
+                               Margin="12,12,12,8" />
+
+                    <TreeView ItemsSource="{Binding TagTree.RootTags}"
+                              SelectedItemChanged="TagTree_OnSelectedItemChanged"
+                              Background="#252526"
+                              Foreground="#DDDDDD"
+                              BorderThickness="0"
+                              Margin="8,0,8,8" />
+                </DockPanel>
+            </Border>
+
+            <GridSplitter Grid.Column="1"
+                          Width="5"
+                          HorizontalAlignment="Stretch"
+                          Background="#333333" />
+
+            <!-- Middle panel: note list -->
+            <Border Grid.Column="2"
+                    Background="#1E1E1E"
+                    BorderBrush="#333333"
+                    BorderThickness="0,0,1,0">
+                <DockPanel>
+                    <Border DockPanel.Dock="Top"
+                            Padding="12"
+                            BorderBrush="#333333"
+                            BorderThickness="0,0,0,1">
+                        <StackPanel>
+                            <TextBlock Text="Notes"
+                                       Foreground="#F0F0F0"
+                                       FontWeight="SemiBold"
+                                       Margin="0,0,0,8" />
+                            <TextBox Text="{Binding NoteList.SearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                     IsEnabled="False"
+                                     ToolTip="Search is implemented in Phase 5"
+                                     Height="28"
+                                     Padding="6,3"
+                                     TextAlignment="Left" />
+                        </StackPanel>
+                    </Border>
+
+                    <ListBox ItemsSource="{Binding NoteList.Notes}"
+                             SelectedItem="{Binding NoteList.SelectedNote, Mode=TwoWay}"
+                             Background="#1E1E1E"
+                             BorderThickness="0"
+                             Foreground="#DDDDDD"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="{x:Type models:Note}">
+                                <Border Padding="10"
+                                        BorderBrush="#333333"
+                                        BorderThickness="0,0,0,1">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Title}"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#F0F0F0"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding FileName}"
+                                                   Foreground="#AAAAAA"
+                                                   FontSize="11"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   Margin="0,3,0,0" />
+                                        <ItemsControl ItemsSource="{Binding Tags}"
+                                                      Margin="0,6,0,0">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="#333333"
+                                                            CornerRadius="3"
+                                                            Padding="4,1"
+                                                            Margin="0,0,4,4">
+                                                        <TextBlock Text="{Binding}"
+                                                                   Foreground="#CCCCCC"
+                                                                   FontSize="11" />
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <GridSplitter Grid.Column="3"
+                          Width="5"
+                          HorizontalAlignment="Stretch"
+                          Background="#333333" />
+
+            <!-- Right panel: editor -->
+            <Border Grid.Column="4"
+                    Background="#1E1E1E">
+                <DockPanel>
+                    <Border DockPanel.Dock="Top"
+                            Height="48"
+                            Padding="12,0"
+                            Background="#252526"
+                            BorderBrush="#333333"
+                            BorderThickness="0,0,0,1">
+                        <DockPanel>
+                            <TextBlock Text="{Binding Editor.CurrentNote.Title}"
+                                       Foreground="#F0F0F0"
+                                       FontWeight="SemiBold"
+                                       FontSize="15"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" />
+
+                            <TextBlock DockPanel.Dock="Right"
+                                       Text="Preview comes in Phase 4"
+                                       Foreground="#999999"
+                                       VerticalAlignment="Center"
+                                       Margin="12,0,0,0" />
+                        </DockPanel>
+                    </Border>
+
+                    <controls:MonacoEditorControl Text="{Binding Editor.CurrentContent, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                  EditorTheme="{Binding Editor.EditorTheme, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                  IsReadOnly="{Binding Editor.IsReadOnly, Mode=TwoWay}"
+                                                  IsEditorReady="{Binding Editor.IsEditorReady, Mode=TwoWay}"
+                                                  CursorLine="{Binding Editor.CursorLine, Mode=TwoWay}"
+                                                  CursorColumn="{Binding Editor.CursorColumn, Mode=TwoWay}" />
+                </DockPanel>
+            </Border>
         </Grid>
     </DockPanel>
 </Window>

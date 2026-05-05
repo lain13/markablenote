@@ -11,4 +11,31 @@ public sealed partial class TagTreeViewModel : ObservableObject
 
     [ObservableProperty]
     private Tag? _selectedTag;
+
+    public void LoadPlaceholderTree()
+    {
+        RootTags.Clear();
+
+        RootTags.Add(new Tag
+        {
+            FullPath = "All Notes",
+            NoteCount = 0
+        });
+
+        RootTags.Add(new Tag
+        {
+            FullPath = "Favorites",
+            NoteCount = 0
+        });
+
+        RootTags.Add(new Tag
+        {
+            FullPath = "Tags",
+            NoteCount = 0,
+            Children =
+            [
+                new Tag { FullPath = "Tags/Phase 4 Placeholder" }
+            ]
+        });
+    }
 }

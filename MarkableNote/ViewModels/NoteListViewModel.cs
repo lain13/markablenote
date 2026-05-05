@@ -14,4 +14,14 @@ public sealed partial class NoteListViewModel : ObservableObject
 
     [ObservableProperty]
     private string _searchQuery = string.Empty;
+
+    public void LoadNotes(IEnumerable<Note> notes)
+    {
+        Notes.Clear();
+
+        foreach (var note in notes)
+            Notes.Add(note);
+
+        SelectedNote = Notes.FirstOrDefault();
+    }
 }

@@ -1,5 +1,4 @@
 using MarkableNote.Models;
-using MarkableNote.ViewModels;
 using Microsoft.Web.WebView2.Core;
 using System.IO;
 using System.Text.Json;
@@ -17,16 +16,100 @@ public partial class MonacoEditorControl : UserControl
 
     private bool _isWebViewInitialized;
     private bool _isApplyingContentFromHost;
+    private bool _isUpdatingTextFromEditor;
 
     public MonacoEditorControl()
     {
         InitializeComponent();
-
         Loaded += OnLoaded;
-        DataContextChanged += OnDataContextChanged;
     }
 
-    private EditorViewModel? ViewModel => DataContext as EditorViewModel;
+    public static readonly DependencyProperty TextProperty =
+        DependencyProperty.Register(
+            nameof(Text),
+            typeof(string),
+            typeof(MonacoEditorControl),
+            new FrameworkPropertyMetadata(
+                string.Empty,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnTextChanged));
+
+    public string Text
+    {
+        get => (string)GetValue(TextProperty);
+        set => SetValue(TextProperty, value);
+    }
+
+    public static readonly DependencyProperty EditorThemeProperty =
+        DependencyProperty.Register(
+            nameof(EditorTheme),
+            typeof(string),
+            typeof(MonacoEditorControl),
+            new PropertyMetadata("vs-dark", OnEditorThemeChanged));
+
+    public string EditorTheme
+    {
+        get => (string)GetValue(EditorThemeProperty);
+        set => SetValue(EditorThemeProperty, value);
+    }
+
+    public static readonly DependencyProperty IsReadOnlyProperty =
+        DependencyProperty.Register(
+            nameof(IsReadOnly),
+            typeof(bool),
+            typeof(MonacoEditorControl),
+            new PropertyMetadata(false, OnIsReadOnlyChanged));
+
+    public bool IsReadOnly
+    {
+        get => (bool)GetValue(IsReadOnlyProperty);
+        set => SetValue(IsReadOnlyProperty, value);
+    }
+
+    public static readonly DependencyProperty IsEditorReadyProperty =
+        DependencyProperty.Register(
+            nameof(IsEditorReady),
+            typeof(bool),
+            typeof(MonacoEditorControl),
+            new FrameworkPropertyMetadata(
+                false,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault));
+
+    public bool IsEditorReady
+    {
+        get => (bool)GetValue(IsEditorReadyProperty);
+        set => SetValue(IsEditorReadyProperty, value);
+    }
+
+    public static readonly DependencyProperty CursorLineProperty =
+        DependencyProperty.Register(
+            nameof(CursorLine),
+            typeof(int),
+            typeof(MonacoEditorControl),
+            new FrameworkPropertyMetadata(
+                1,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault));
+
+    public int CursorLine
+    {
+        get => (int)GetValue(CursorLineProperty);
+        set => SetValue(CursorLineProperty, value);
+    }
+
+    public static readonly DependencyProperty CursorColumnProperty =
+        DependencyProperty.Register(
+            nameof(CursorColumn),
+            typeof(int),
+            typeof(MonacoEditorControl),
+            new FrameworkPropertyMetadata(
+                1,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault));
+
+    public int CursorColumn
+    {
+        get => (int)GetValue(CursorColumnProperty);
+        set => SetValue(CursorColumnProperty, value);
+    }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
@@ -34,16 +117,43 @@ public partial class MonacoEditorControl : UserControl
             return;
 
         _isWebViewInitialized = true;
-
         await InitializeWebViewAsync();
     }
 
-    private async void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+    private static void OnTextChanged(
+        DependencyObject d,
+        DependencyPropertyChangedEventArgs e)
     {
-        if (ViewModel is not null && _isWebViewInitialized)
-        {
-            await SetContentAsync(ViewModel.CurrentContent);
-        }
+        if (d is not MonacoEditorControl control)
+            return;
+
+        if (control._isUpdatingTextFromEditor)
+            return;
+
+        var text = e.NewValue as string ?? string.Empty;
+        _ = control.SetContentAsync(text);
+    }
+
+    private static void OnEditorThemeChanged(
+        DependencyObject d,
+        DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not MonacoEditorControl control)
+            return;
+
+        var theme = e.NewValue as string ?? "vs-dark";
+        _ = control.SetThemeAsync(theme);
+    }
+
+    private static void OnIsReadOnlyChanged(
+        DependencyObject d,
+        DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not MonacoEditorControl control)
+            return;
+
+        var readOnly = e.NewValue is true;
+        _ = control.SetReadOnlyAsync(readOnly);
     }
 
     private async Task InitializeWebViewAsync()
@@ -72,7 +182,9 @@ public partial class MonacoEditorControl : UserControl
         EditorWebView.Source = new Uri(editorPath);
     }
 
-    private void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    private void OnWebMessageReceived(
+        object? sender,
+        CoreWebView2WebMessageReceivedEventArgs e)
     {
         var json = e.WebMessageAsJson;
 
@@ -107,15 +219,12 @@ public partial class MonacoEditorControl : UserControl
 
     private async void HandleEditorReady()
     {
-        ViewModel?.MarkEditorReady();
+        SetCurrentValue(IsEditorReadyProperty, true);
 
-        if (ViewModel is not null)
-        {
-            await SetThemeAsync(ViewModel.EditorTheme);
-            await SetReadOnlyAsync(ViewModel.IsReadOnly);
-            await SetContentAsync(ViewModel.CurrentContent);
-            await FocusEditorAsync();
-        }
+        await SetThemeAsync(EditorTheme);
+        await SetReadOnlyAsync(IsReadOnly);
+        await SetContentAsync(Text);
+        await FocusEditorAsync();
     }
 
     private void HandleContentChanged(string json)
@@ -127,7 +236,16 @@ public partial class MonacoEditorControl : UserControl
         if (message is null)
             return;
 
-        ViewModel?.UpdateContentFromEditor(message.Content);
+        _isUpdatingTextFromEditor = true;
+
+        try
+        {
+            SetCurrentValue(TextProperty, message.Content);
+        }
+        finally
+        {
+            _isUpdatingTextFromEditor = false;
+        }
     }
 
     private void HandleCursorMoved(string json)
@@ -136,7 +254,8 @@ public partial class MonacoEditorControl : UserControl
         if (message is null)
             return;
 
-        ViewModel?.UpdateCursorPosition(message.Line, message.Column);
+        SetCurrentValue(CursorLineProperty, message.Line);
+        SetCurrentValue(CursorColumnProperty, message.Column);
     }
 
     public async Task SetContentAsync(string markdown)

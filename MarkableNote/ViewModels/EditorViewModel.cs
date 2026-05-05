@@ -5,6 +5,8 @@ namespace MarkableNote.ViewModels;
 
 public sealed partial class EditorViewModel : ObservableObject
 {
+    private bool _isLoadingContent;
+
     [ObservableProperty] private Note? _currentNote;
     [ObservableProperty] private string _currentContent = string.Empty;
     [ObservableProperty] private string _previewHtml = string.Empty;
@@ -16,26 +18,37 @@ public sealed partial class EditorViewModel : ObservableObject
     [ObservableProperty] private bool _isReadOnly;
     [ObservableProperty] private string _editorTheme = "vs-dark";
 
-    public void MarkEditorReady()
+    partial void OnCurrentContentChanged(string value)
     {
-        IsEditorReady = true;
-    }
+        if (_isLoadingContent)
+            return;
 
-    public void UpdateContentFromEditor(string content)
-    {
-        CurrentContent = content;
+        if (CurrentNote is not null)
+            CurrentNote.Body = value;
+
         IsDirty = true;
     }
 
-    public void UpdateCursorPosition(int line, int column)
+    public void LoadNote(Note? note)
     {
-        CursorLine = line;
-        CursorColumn = column;
+        CurrentNote = note;
+        LoadContent(note?.Body ?? string.Empty);
     }
 
     public void LoadContent(string content)
     {
-        CurrentContent = content;
-        IsDirty = false;
+        _isLoadingContent = true;
+
+        try
+        {
+            CurrentContent = content;
+            CursorLine = 1;
+            CursorColumn = 1;
+            IsDirty = false;
+        }
+        finally
+        {
+            _isLoadingContent = false;
+        }
     }
 }

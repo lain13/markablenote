@@ -20,6 +20,7 @@ internal static class DependencyInjection
         services.AddSingleton<NoteListViewModel>();
         services.AddSingleton<TagTreeViewModel>();
         services.AddSingleton<SettingsViewModel>();
+        services.AddSingleton<CommandPaletteViewModel>();
         services.AddSingleton<MainViewModel>();
 
         return services;

@@ -25,6 +25,45 @@ public partial class MainWindow : Window
         if (DataContext is not MainViewModel vm)
             return;
 
+        // Command palette takes keyboard priority when open.
+        if (vm.CommandPalette.IsOpen)
+        {
+            switch (e.Key)
+            {
+                case Key.Escape:
+                    vm.CommandPalette.Close();
+                    e.Handled = true;
+                    return;
+
+                case Key.Enter:
+                    vm.CommandPalette.ExecuteSelected();
+                    e.Handled = true;
+                    return;
+
+                case Key.Down:
+                    vm.CommandPalette.MoveSelection(1);
+                    e.Handled = true;
+                    return;
+
+                case Key.Up:
+                    vm.CommandPalette.MoveSelection(-1);
+                    e.Handled = true;
+                    return;
+            }
+        }
+
+        // Ctrl+Shift+P: open command palette (must be checked before Ctrl+P).
+        if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control &&
+            (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift &&
+            e.Key == Key.P)
+        {
+            vm.OpenCommandPalette();
+            CommandPaletteSearchBox.Focus();
+            CommandPaletteSearchBox.SelectAll();
+            e.Handled = true;
+            return;
+        }
+
         if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
         {
             switch (e.Key)
@@ -51,12 +90,27 @@ public partial class MainWindow : Window
                     break;
             }
         }
-        else if (e.Key == Key.Escape && SearchBox.IsKeyboardFocusWithin)
+        else
         {
-            if (!string.IsNullOrEmpty(vm.NoteList.SearchQuery))
+            switch (e.Key)
             {
-                vm.NoteList.ClearSearch();
-                e.Handled = true;
+                case Key.F2:
+                    await vm.RenameCurrentNoteAsync();
+                    e.Handled = true;
+                    break;
+
+                case Key.Delete:
+                    await vm.DeleteCurrentNoteAsync();
+                    e.Handled = true;
+                    break;
+
+                case Key.Escape when SearchBox.IsKeyboardFocusWithin:
+                    if (!string.IsNullOrEmpty(vm.NoteList.SearchQuery))
+                    {
+                        vm.NoteList.ClearSearch();
+                        e.Handled = true;
+                    }
+                    break;
             }
         }
     }

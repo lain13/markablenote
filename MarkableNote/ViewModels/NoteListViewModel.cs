@@ -56,6 +56,47 @@ public sealed partial class NoteListViewModel : ObservableObject
         SearchQuery = string.Empty;
     }
 
+    public void Refresh()
+    {
+        ApplyCurrentFilter(SelectedNote?.FilePath);
+    }
+
+    public void RemoveNote(Note note)
+    {
+        _allNotes.Remove(note);
+        ApplyCurrentFilter();
+    }
+
+    public void UpsertNote(Note note)
+    {
+        var existingIndex = _allNotes.FindIndex(n =>
+            n.FilePath.Equals(note.FilePath, StringComparison.OrdinalIgnoreCase));
+
+        if (existingIndex >= 0)
+            _allNotes[existingIndex] = note;
+        else
+            _allNotes.Add(note);
+
+        ApplyCurrentFilter(note.FilePath);
+    }
+
+    public void RemoveNoteByPath(string filePath)
+    {
+        var existing = _allNotes.FirstOrDefault(n =>
+            n.FilePath.Equals(filePath, StringComparison.OrdinalIgnoreCase));
+
+        if (existing is not null)
+            _allNotes.Remove(existing);
+
+        ApplyCurrentFilter();
+    }
+
+    public Note? FindByPath(string filePath)
+    {
+        return _allNotes.FirstOrDefault(n =>
+            n.FilePath.Equals(filePath, StringComparison.OrdinalIgnoreCase));
+    }
+
     private void ApplyCurrentFilter(string? preferredFilePath = null)
     {
         IEnumerable<Note> candidates = _allNotes;

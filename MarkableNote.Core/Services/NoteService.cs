@@ -58,17 +58,8 @@ public sealed class NoteService : INoteService
     {
         Directory.CreateDirectory(vaultPath);
 
-        var safeName = string.Concat(title.Select(c =>
-            Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
-
-        if (string.IsNullOrWhiteSpace(safeName))
-            safeName = "Untitled";
-
-        var filePath = Path.Combine(vaultPath, $"{safeName}.md");
-
-        var counter = 1;
-        while (File.Exists(filePath))
-            filePath = Path.Combine(vaultPath, $"{safeName} ({counter++}).md");
+        var safeName = ToSafeFileName(title);
+        var filePath = GetUniqueFilePath(vaultPath, safeName);
 
         var note = new Note
         {
@@ -116,6 +107,43 @@ public sealed class NoteService : INoteService
         return copy;
     }
 
+    public async Task<Note> RenameNoteAsync(
+        Note note,
+        string newTitle,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(newTitle))
+            throw new ArgumentException("New title cannot be empty.", nameof(newTitle));
+
+        if (string.IsNullOrWhiteSpace(note.FilePath))
+            throw new InvalidOperationException("Note has no file path.");
+
+        if (!File.Exists(note.FilePath))
+            throw new FileNotFoundException("Note file not found.", note.FilePath);
+
+        var directory = Path.GetDirectoryName(note.FilePath)
+            ?? throw new InvalidOperationException("Note directory not found.");
+
+        var safeName = ToSafeFileName(newTitle);
+        var currentPath = note.FilePath;
+        var targetPath = Path.Combine(directory, $"{safeName}.md");
+
+        if (!currentPath.Equals(targetPath, StringComparison.OrdinalIgnoreCase))
+        {
+            targetPath = File.Exists(targetPath)
+                ? GetUniqueFilePath(directory, safeName)
+                : targetPath;
+
+            await Task.Run(() => File.Move(currentPath, targetPath), ct);
+            note.FilePath = targetPath;
+        }
+
+        note.Title = newTitle;
+        await SaveNoteAsync(note, ct);
+
+        return note;
+    }
+
     public IDisposable WatchVault(string vaultPath,
         Action<string> onChanged,
         Action<string> onDeleted,
@@ -124,14 +152,41 @@ public sealed class NoteService : INoteService
         var watcher = new FileSystemWatcher(vaultPath, "*.md")
         {
             IncludeSubdirectories = true,
-            NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName,
+            NotifyFilter = NotifyFilters.LastWrite |
+                           NotifyFilters.FileName |
+                           NotifyFilters.CreationTime |
+                           NotifyFilters.Size,
             EnableRaisingEvents = true
         };
 
         watcher.Changed += (_, e) => onChanged(e.FullPath);
+        watcher.Created += (_, e) => onChanged(e.FullPath);
         watcher.Deleted += (_, e) => onDeleted(e.FullPath);
         watcher.Renamed += (_, e) => onRenamed(e.OldFullPath, e.FullPath);
 
         return watcher;
+    }
+
+    private static string ToSafeFileName(string title)
+    {
+        var safeName = string.Concat(title.Select(c =>
+            Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+
+        return string.IsNullOrWhiteSpace(safeName)
+            ? "Untitled"
+            : safeName.Trim();
+    }
+
+    private static string GetUniqueFilePath(string directory, string baseName)
+    {
+        var filePath = Path.Combine(directory, $"{baseName}.md");
+
+        var counter = 1;
+        while (File.Exists(filePath))
+        {
+            filePath = Path.Combine(directory, $"{baseName} ({counter++}).md");
+        }
+
+        return filePath;
     }
 }

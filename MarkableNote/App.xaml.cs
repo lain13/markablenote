@@ -38,7 +38,10 @@ public partial class App : Application
             {
                 var mainViewModel = _serviceProvider.GetService<MainViewModel>();
                 if (mainViewModel is not null)
+                {
                     await mainViewModel.SaveSettingsAsync();
+                    mainViewModel.DisposePhase6Resources();
+                }
             }
             catch
             {

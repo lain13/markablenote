@@ -23,6 +23,9 @@ public interface INoteService
     Task<Note> DuplicateNoteAsync(Note source,
         CancellationToken ct = default);
 
+    Task<Note> RenameNoteAsync(Note note, string newTitle,
+        CancellationToken ct = default);
+
     IDisposable WatchVault(string vaultPath,
         Action<string> onChanged,
         Action<string> onDeleted,

@@ -27,6 +27,15 @@ public sealed partial class EditorViewModel : ObservableObject
     [ObservableProperty] private string _editorTheme = "vs-dark";
     [ObservableProperty] private string _previewTheme = "dark";
     [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private bool _isAutosaveEnabled = true;
+    [ObservableProperty] private bool _isAutosaving;
+    [ObservableProperty] private DateTime? _lastSavedAt;
+    [ObservableProperty] private bool _hasExternalConflict;
+
+    public bool CanSaveCurrentNote =>
+        CurrentNote is not null &&
+        !string.IsNullOrWhiteSpace(CurrentNote.FilePath) &&
+        !CurrentNote.FilePath.StartsWith("Samples", StringComparison.OrdinalIgnoreCase);
 
     partial void OnCurrentContentChanged(string value)
     {
@@ -65,6 +74,7 @@ public sealed partial class EditorViewModel : ObservableObject
             CursorLine = 1;
             CursorColumn = 1;
             IsDirty = false;
+            HasExternalConflict = false;
             StatusMessage = string.Empty;
         }
         finally
@@ -82,6 +92,37 @@ public sealed partial class EditorViewModel : ObservableObject
     public void SetStatus(string message)
     {
         StatusMessage = message;
+    }
+
+    public void MarkAutosaving()
+    {
+        IsAutosaving = true;
+        StatusMessage = "Autosaving...";
+    }
+
+    public void MarkAutosaved()
+    {
+        IsAutosaving = false;
+        IsDirty = false;
+        LastSavedAt = DateTime.Now;
+        StatusMessage = "Autosaved";
+    }
+
+    public void MarkSaveFailed(string message)
+    {
+        IsAutosaving = false;
+        StatusMessage = message;
+    }
+
+    public void MarkExternalConflict()
+    {
+        HasExternalConflict = true;
+        StatusMessage = "External change detected. Save or reload manually.";
+    }
+
+    public void ClearExternalConflict()
+    {
+        HasExternalConflict = false;
     }
 
     public void RefreshPreview()

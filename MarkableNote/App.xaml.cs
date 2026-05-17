@@ -11,7 +11,7 @@ public partial class App : Application
     public static IServiceProvider Services =>
         ((App)Current)._serviceProvider!;
 
-    protected override void OnStartup(StartupEventArgs e)
+    protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
@@ -19,16 +19,33 @@ public partial class App : Application
         services.AddMarkableNoteServices();
         _serviceProvider = services.BuildServiceProvider();
 
+        var mainViewModel = _serviceProvider.GetRequiredService<MainViewModel>();
+        await mainViewModel.InitializeAsync();
+
         var mainWindow = new Views.MainWindow
         {
-            DataContext = _serviceProvider.GetRequiredService<MainViewModel>()
+            DataContext = mainViewModel
         };
 
         mainWindow.Show();
     }
 
-    protected override void OnExit(ExitEventArgs e)
+    protected override async void OnExit(ExitEventArgs e)
     {
+        if (_serviceProvider is not null)
+        {
+            try
+            {
+                var mainViewModel = _serviceProvider.GetService<MainViewModel>();
+                if (mainViewModel is not null)
+                    await mainViewModel.SaveSettingsAsync();
+            }
+            catch
+            {
+                // Do not block app exit because settings save failed.
+            }
+        }
+
         if (_serviceProvider is IDisposable disposable)
             disposable.Dispose();
 

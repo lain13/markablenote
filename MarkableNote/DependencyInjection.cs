@@ -14,6 +14,7 @@ internal static class DependencyInjection
         services.AddSingleton<ITagService, TagService>();
         services.AddSingleton<IMarkdownService, MarkdownService>();
         services.AddSingleton<ISearchService, SearchService>();
+        services.AddSingleton<ISettingsService, SettingsService>();
 
         services.AddSingleton<EditorViewModel>();
         services.AddSingleton<NoteListViewModel>();

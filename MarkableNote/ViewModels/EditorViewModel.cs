@@ -26,6 +26,7 @@ public sealed partial class EditorViewModel : ObservableObject
     [ObservableProperty] private bool _isReadOnly;
     [ObservableProperty] private string _editorTheme = "vs-dark";
     [ObservableProperty] private string _previewTheme = "dark";
+    [ObservableProperty] private string _statusMessage = string.Empty;
 
     partial void OnCurrentContentChanged(string value)
     {
@@ -64,11 +65,23 @@ public sealed partial class EditorViewModel : ObservableObject
             CursorLine = 1;
             CursorColumn = 1;
             IsDirty = false;
+            StatusMessage = string.Empty;
         }
         finally
         {
             _isLoadingContent = false;
         }
+    }
+
+    public void MarkSaved()
+    {
+        IsDirty = false;
+        StatusMessage = "Saved";
+    }
+
+    public void SetStatus(string message)
+    {
+        StatusMessage = message;
     }
 
     public void RefreshPreview()

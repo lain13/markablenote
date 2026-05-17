@@ -8,11 +8,17 @@ namespace MarkableNote.ViewModels;
 public sealed partial class NoteListViewModel : ObservableObject
 {
     private readonly ITagService _tagService;
+    private readonly ISearchService _searchService;
     private readonly List<Note> _allNotes = new();
 
-    public NoteListViewModel(ITagService tagService)
+    private Tag? _activeTag;
+
+    public NoteListViewModel(
+        ITagService tagService,
+        ISearchService searchService)
     {
         _tagService = tagService;
+        _searchService = searchService;
     }
 
     [ObservableProperty]
@@ -26,46 +32,75 @@ public sealed partial class NoteListViewModel : ObservableObject
 
     public IReadOnlyList<Note> AllNotes => _allNotes;
 
-    public void LoadNotes(IEnumerable<Note> notes)
+    partial void OnSearchQueryChanged(string value)
+    {
+        ApplyCurrentFilter();
+    }
+
+    public void LoadNotes(IEnumerable<Note> notes, string? preferredFilePath = null)
     {
         _allNotes.Clear();
         _allNotes.AddRange(notes);
 
-        ReplaceVisibleNotes(_allNotes);
+        ApplyCurrentFilter(preferredFilePath);
     }
 
     public void ApplyTagFilter(Tag? selectedTag)
     {
-        if (selectedTag is null ||
-            selectedTag.FullPath.Equals(TagTreeViewModel.AllNotesPath, StringComparison.OrdinalIgnoreCase) ||
-            selectedTag.FullPath.Equals(TagTreeViewModel.TagsRootPath, StringComparison.OrdinalIgnoreCase))
-        {
-            ReplaceVisibleNotes(_allNotes);
-            return;
-        }
-
-        if (selectedTag.FullPath.Equals(TagTreeViewModel.FavoritesPath, StringComparison.OrdinalIgnoreCase))
-        {
-            ReplaceVisibleNotes(_allNotes.Where(n => n.IsFavorited));
-            return;
-        }
-
-        var filtered = _tagService.GetNotesByTag(_allNotes, selectedTag.FullPath);
-        ReplaceVisibleNotes(filtered);
+        _activeTag = selectedTag;
+        ApplyCurrentFilter();
     }
 
-    private void ReplaceVisibleNotes(IEnumerable<Note> notes)
+    public void ClearSearch()
+    {
+        SearchQuery = string.Empty;
+    }
+
+    private void ApplyCurrentFilter(string? preferredFilePath = null)
+    {
+        IEnumerable<Note> candidates = _allNotes;
+
+        if (_activeTag is not null)
+        {
+            if (_activeTag.FullPath.Equals(TagTreeViewModel.FavoritesPath, StringComparison.OrdinalIgnoreCase))
+            {
+                candidates = candidates.Where(n => n.IsFavorited);
+            }
+            else if (!_activeTag.FullPath.Equals(TagTreeViewModel.AllNotesPath, StringComparison.OrdinalIgnoreCase) &&
+                     !_activeTag.FullPath.Equals(TagTreeViewModel.TagsRootPath, StringComparison.OrdinalIgnoreCase))
+            {
+                candidates = _tagService.GetNotesByTag(candidates, _activeTag.FullPath);
+            }
+        }
+
+        var filtered = string.IsNullOrWhiteSpace(SearchQuery)
+            ? candidates.OrderByDescending(n => n.Modified).ToList()
+            : _searchService.Search(candidates, SearchQuery, 500).ToList();
+
+        ReplaceVisibleNotes(filtered, preferredFilePath);
+    }
+
+    private void ReplaceVisibleNotes(IReadOnlyList<Note> notes, string? preferredFilePath = null)
     {
         var previous = SelectedNote;
-        var list = notes.ToList();
 
         Notes.Clear();
 
-        foreach (var note in list)
+        foreach (var note in notes)
             Notes.Add(note);
 
-        SelectedNote = previous is not null && list.Contains(previous)
-            ? previous
-            : Notes.FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(preferredFilePath))
+        {
+            SelectedNote = Notes.FirstOrDefault(n =>
+                n.FilePath.Equals(preferredFilePath, StringComparison.OrdinalIgnoreCase));
+        }
+        else if (previous is not null && Notes.Any(n => ReferenceEquals(n, previous)))
+        {
+            SelectedNote = previous;
+        }
+        else
+        {
+            SelectedNote = Notes.FirstOrDefault();
+        }
     }
 }

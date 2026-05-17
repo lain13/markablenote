@@ -25,16 +25,16 @@
         </HierarchicalDataTemplate>
     </Window.Resources>
 
-    <DockPanel Background="#1E1E1E">
+    <DockPanel Background="{StaticResource Brush.Background}">
 
         <Border DockPanel.Dock="Top"
                 Height="44"
-                Background="#252526"
-                BorderBrush="#333333"
+                Background="{StaticResource Brush.Panel}"
+                BorderBrush="{StaticResource Brush.Border}"
                 BorderThickness="0,0,0,1">
             <DockPanel LastChildFill="True">
                 <TextBlock Text="MarkableNote"
-                           Foreground="#F0F0F0"
+                           Foreground="{StaticResource Brush.TextPrimary}"
                            FontSize="16"
                            FontWeight="SemiBold"
                            VerticalAlignment="Center"
@@ -43,7 +43,7 @@
                 <StackPanel Orientation="Horizontal"
                             VerticalAlignment="Center">
                     <TextBlock Text="Theme:"
-                               Foreground="#CCCCCC"
+                               Foreground="{StaticResource Brush.TextSecondary}"
                                VerticalAlignment="Center"
                                Margin="0,0,6,0" />
 
@@ -56,22 +56,30 @@
                     </ComboBox>
 
                     <CheckBox Content="Read only"
-                              Foreground="#CCCCCC"
+                              Foreground="{StaticResource Brush.TextSecondary}"
                               IsChecked="{Binding Editor.IsReadOnly, Mode=TwoWay}"
                               VerticalAlignment="Center"
                               Margin="16,0,0,0" />
 
                     <CheckBox Content="Preview"
-                              Foreground="#CCCCCC"
+                              Foreground="{StaticResource Brush.TextSecondary}"
                               IsChecked="{Binding Editor.IsPreviewVisible, Mode=TwoWay}"
                               VerticalAlignment="Center"
                               Margin="16,0,0,0" />
+
+                    <Button Content="Open Vault"
+                            Command="{Binding ChooseVaultCommand}"
+                            Margin="16,0,0,0" />
+
+                    <Button Content="Save"
+                            Command="{Binding SaveCurrentNoteCommand}"
+                            Margin="8,0,0,0" />
                 </StackPanel>
             </DockPanel>
         </Border>
 
         <StatusBar DockPanel.Dock="Bottom"
-                   Background="#007ACC"
+                   Background="{StaticResource Brush.Accent}"
                    Foreground="White">
             <StatusBarItem>
                 <TextBlock>
@@ -114,6 +122,12 @@
             <StatusBarItem>
                 <TextBlock Text="{Binding Editor.CurrentNote.FileName}" />
             </StatusBarItem>
+
+            <Separator />
+
+            <StatusBarItem>
+                <TextBlock Text="{Binding Editor.StatusMessage}" />
+            </StatusBarItem>
         </StatusBar>
 
         <Grid>
@@ -127,20 +141,20 @@
 
             <!-- Left panel: real tag tree -->
             <Border Grid.Column="0"
-                    Background="#252526"
-                    BorderBrush="#333333"
+                    Background="{StaticResource Brush.Panel}"
+                    BorderBrush="{StaticResource Brush.Border}"
                     BorderThickness="0,0,1,0">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Top"
                                Text="Navigation"
-                               Foreground="#F0F0F0"
+                               Foreground="{StaticResource Brush.TextPrimary}"
                                FontWeight="SemiBold"
                                Margin="12,12,12,8" />
 
                     <TreeView ItemsSource="{Binding TagTree.RootTags}"
                               SelectedItemChanged="TagTree_OnSelectedItemChanged"
-                              Background="#252526"
-                              Foreground="#DDDDDD"
+                              Background="{StaticResource Brush.Panel}"
+                              Foreground="{StaticResource Brush.TextSecondary}"
                               BorderThickness="0"
                               Margin="8,0,8,8" />
                 </DockPanel>
@@ -149,32 +163,31 @@
             <GridSplitter Grid.Column="1"
                           Width="5"
                           HorizontalAlignment="Stretch"
-                          Background="#333333" />
+                          Background="{StaticResource Brush.Border}" />
 
             <!-- Middle panel: filtered note list -->
             <Border Grid.Column="2"
-                    Background="#1E1E1E"
-                    BorderBrush="#333333"
+                    Background="{StaticResource Brush.Background}"
+                    BorderBrush="{StaticResource Brush.Border}"
                     BorderThickness="0,0,1,0">
                 <DockPanel>
                     <Border DockPanel.Dock="Top"
                             Padding="12"
-                            BorderBrush="#333333"
+                            BorderBrush="{StaticResource Brush.Border}"
                             BorderThickness="0,0,0,1">
                         <StackPanel>
                             <TextBlock Text="Notes"
-                                       Foreground="#F0F0F0"
+                                       Foreground="{StaticResource Brush.TextPrimary}"
                                        FontWeight="SemiBold"
                                        Margin="0,0,0,8" />
 
-                            <TextBox Text="{Binding NoteList.SearchQuery, UpdateSourceTrigger=PropertyChanged}"
-                                     IsEnabled="False"
-                                     ToolTip="Search is implemented in Phase 5"
+                            <TextBox x:Name="SearchBox"
+                                     Text="{Binding NoteList.SearchQuery, UpdateSourceTrigger=PropertyChanged}"
                                      Height="28"
                                      Padding="6,3"
                                      TextAlignment="Left" />
 
-                            <TextBlock Foreground="#AAAAAA"
+                            <TextBlock Foreground="{StaticResource Brush.TextMuted}"
                                        FontSize="11"
                                        Margin="0,8,0,0">
                                 <Run Text="Visible notes: " />
@@ -185,23 +198,23 @@
 
                     <ListBox ItemsSource="{Binding NoteList.Notes}"
                              SelectedItem="{Binding NoteList.SelectedNote, Mode=TwoWay}"
-                             Background="#1E1E1E"
+                             Background="{StaticResource Brush.Background}"
                              BorderThickness="0"
-                             Foreground="#DDDDDD"
+                             Foreground="{StaticResource Brush.TextSecondary}"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                         <ListBox.ItemTemplate>
                             <DataTemplate DataType="{x:Type models:Note}">
                                 <Border Padding="10"
-                                        BorderBrush="#333333"
+                                        BorderBrush="{StaticResource Brush.Border}"
                                         BorderThickness="0,0,0,1">
                                     <StackPanel>
                                         <TextBlock Text="{Binding Title}"
                                                    FontWeight="SemiBold"
-                                                   Foreground="#F0F0F0"
+                                                   Foreground="{StaticResource Brush.TextPrimary}"
                                                    TextTrimming="CharacterEllipsis" />
 
                                         <TextBlock Text="{Binding FileName}"
-                                                   Foreground="#AAAAAA"
+                                                   Foreground="{StaticResource Brush.TextMuted}"
                                                    FontSize="11"
                                                    TextTrimming="CharacterEllipsis"
                                                    Margin="0,3,0,0" />
@@ -216,12 +229,12 @@
 
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <Border Background="#333333"
+                                                    <Border Background="{StaticResource Brush.TagBackground}"
                                                             CornerRadius="3"
                                                             Padding="4,1"
                                                             Margin="0,0,4,4">
                                                         <TextBlock Text="{Binding}"
-                                                                   Foreground="#CCCCCC"
+                                                                   Foreground="{StaticResource Brush.TextSecondary}"
                                                                    FontSize="11" />
                                                     </Border>
                                                 </DataTemplate>
@@ -238,21 +251,21 @@
             <GridSplitter Grid.Column="3"
                           Width="5"
                           HorizontalAlignment="Stretch"
-                          Background="#333333" />
+                          Background="{StaticResource Brush.Border}" />
 
             <!-- Right panel: editor + markdown preview -->
             <Border Grid.Column="4"
-                    Background="#1E1E1E">
+                    Background="{StaticResource Brush.Background}">
                 <DockPanel>
                     <Border DockPanel.Dock="Top"
                             Height="48"
                             Padding="12,0"
-                            Background="#252526"
-                            BorderBrush="#333333"
+                            Background="{StaticResource Brush.Panel}"
+                            BorderBrush="{StaticResource Brush.Border}"
                             BorderThickness="0,0,0,1">
                         <DockPanel>
                             <TextBlock Text="{Binding Editor.CurrentNote.Title}"
-                                       Foreground="#F0F0F0"
+                                       Foreground="{StaticResource Brush.TextPrimary}"
                                        FontWeight="SemiBold"
                                        FontSize="15"
                                        VerticalAlignment="Center"
@@ -260,7 +273,7 @@
 
                             <TextBlock DockPanel.Dock="Right"
                                        Text="Markdown preview"
-                                       Foreground="#999999"
+                                       Foreground="{StaticResource Brush.TextMuted}"
                                        VerticalAlignment="Center"
                                        Margin="12,0,0,0" />
                         </DockPanel>
@@ -284,11 +297,11 @@
                         <GridSplitter Grid.Column="1"
                                       Width="5"
                                       HorizontalAlignment="Stretch"
-                                      Background="#333333"
+                                      Background="{StaticResource Brush.Border}"
                                       Visibility="{Binding Editor.IsPreviewVisible, Converter={StaticResource BoolToVisibilityConverter}}" />
 
                         <Border Grid.Column="2"
-                                BorderBrush="#333333"
+                                BorderBrush="{StaticResource Brush.Border}"
                                 BorderThickness="1,0,0,0"
                                 Visibility="{Binding Editor.IsPreviewVisible, Converter={StaticResource BoolToVisibilityConverter}}">
                             <controls:MarkdownPreviewControl Html="{Binding Editor.PreviewHtml, Mode=OneWay}"

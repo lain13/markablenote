@@ -12,6 +12,10 @@ internal sealed class EditorReadyMessage : WebViewMessage
 {
 }
 
+internal sealed class PreviewReadyMessage : WebViewMessage
+{
+}
+
 internal sealed class ContentChangedMessage : WebViewMessage
 {
     [JsonPropertyName("content")]

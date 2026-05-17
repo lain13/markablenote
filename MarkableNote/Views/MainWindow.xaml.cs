@@ -1,7 +1,6 @@
 using MarkableNote.Core.Models;
 using MarkableNote.ViewModels;
 using System.Windows;
-using System.Windows.Controls;
 
 namespace MarkableNote.Views;
 

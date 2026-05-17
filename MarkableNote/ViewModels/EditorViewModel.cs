@@ -1,25 +1,36 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using MarkableNote.Core.Models;
+using MarkableNote.Core.Services.Interfaces;
 
 namespace MarkableNote.ViewModels;
 
 public sealed partial class EditorViewModel : ObservableObject
 {
+    private readonly IMarkdownService _markdownService;
     private bool _isLoadingContent;
+
+    public EditorViewModel(IMarkdownService markdownService)
+    {
+        _markdownService = markdownService;
+    }
 
     [ObservableProperty] private Note? _currentNote;
     [ObservableProperty] private string _currentContent = string.Empty;
     [ObservableProperty] private string _previewHtml = string.Empty;
     [ObservableProperty] private bool _isPreviewVisible = true;
+    [ObservableProperty] private bool _isPreviewReady;
     [ObservableProperty] private bool _isDirty;
     [ObservableProperty] private int _cursorLine = 1;
     [ObservableProperty] private int _cursorColumn = 1;
     [ObservableProperty] private bool _isEditorReady;
     [ObservableProperty] private bool _isReadOnly;
     [ObservableProperty] private string _editorTheme = "vs-dark";
+    [ObservableProperty] private string _previewTheme = "dark";
 
     partial void OnCurrentContentChanged(string value)
     {
+        RefreshPreview(value);
+
         if (_isLoadingContent)
             return;
 
@@ -27,6 +38,13 @@ public sealed partial class EditorViewModel : ObservableObject
             CurrentNote.Body = value;
 
         IsDirty = true;
+    }
+
+    partial void OnEditorThemeChanged(string value)
+    {
+        PreviewTheme = value.Equals("vs", StringComparison.OrdinalIgnoreCase)
+            ? "light"
+            : "dark";
     }
 
     public void LoadNote(Note? note)
@@ -42,6 +60,7 @@ public sealed partial class EditorViewModel : ObservableObject
         try
         {
             CurrentContent = content;
+            RefreshPreview(content);
             CursorLine = 1;
             CursorColumn = 1;
             IsDirty = false;
@@ -50,5 +69,15 @@ public sealed partial class EditorViewModel : ObservableObject
         {
             _isLoadingContent = false;
         }
+    }
+
+    public void RefreshPreview()
+    {
+        RefreshPreview(CurrentContent);
+    }
+
+    private void RefreshPreview(string markdown)
+    {
+        PreviewHtml = _markdownService.ToHtml(markdown);
     }
 }

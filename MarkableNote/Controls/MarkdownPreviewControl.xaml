@@ -1,0 +1,9 @@
+<UserControl x:Class="MarkableNote.Controls.MarkdownPreviewControl"
+             x:Name="Root"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf">
+    <Grid>
+        <wv2:WebView2 x:Name="PreviewWebView" />
+    </Grid>
+</UserControl>

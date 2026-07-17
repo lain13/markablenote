@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using MarkableNote.Core.Helpers;
 using MarkableNote.Core.Models;
 using MarkableNote.Core.Services.Interfaces;
 using System.Collections.ObjectModel;
@@ -67,8 +68,11 @@ public sealed partial class NoteListViewModel : ObservableObject
         ApplyCurrentFilter();
     }
 
-    public void UpsertNote(Note note)
+    public void UpsertNote(Note note, bool selectNote = false)
     {
+        if (FileSystemWatcherHelper.IsInsideTrash(note.FilePath))
+            return;
+
         var existingIndex = _allNotes.FindIndex(n =>
             n.FilePath.Equals(note.FilePath, StringComparison.OrdinalIgnoreCase));
 
@@ -77,7 +81,7 @@ public sealed partial class NoteListViewModel : ObservableObject
         else
             _allNotes.Add(note);
 
-        ApplyCurrentFilter(note.FilePath);
+        ApplyCurrentFilter(selectNote ? note.FilePath : SelectedNote?.FilePath);
     }
 
     public void RemoveNoteByPath(string filePath)

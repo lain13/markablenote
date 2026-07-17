@@ -61,4 +61,66 @@ public class FrontMatterParserTests
         Assert.Equal(original.Body.Trim(), parsed.Body.Trim());
         Assert.True(parsed.IsFavorited);
     }
+
+    [Fact]
+    public void Serialize_ThenParse_PreservesUnknownFrontMatterFields()
+    {
+        var raw = """
+            ---
+            title: Metadata Test
+            aliases:
+              - primary
+              - secondary
+            customFlag: true
+            plugin:
+              color: blue
+            ---
+
+            Body text.
+            """;
+
+        var note = FrontMatterParser.Parse(raw, "C:\\Notes\\metadata.md");
+        note.Body = "Updated body.";
+
+        var serialized = FrontMatterParser.Serialize(note);
+        var reparsed = FrontMatterParser.Parse(serialized, note.FilePath);
+        var serializedAgain = FrontMatterParser.Serialize(reparsed);
+
+        Assert.Contains("aliases:", serializedAgain);
+        Assert.Contains("customFlag: true", serializedAgain);
+        Assert.Contains("plugin:", serializedAgain);
+        Assert.Contains("color: blue", serializedAgain);
+        Assert.Equal("Updated body.", reparsed.Body);
+    }
+
+    [Fact]
+    public void Parse_AndSerialize_PreservesLeadingBodyBlankLines()
+    {
+        var raw = "---\ntitle: Blank Lines\n---\n\n\nBody starts here.";
+
+        var note = FrontMatterParser.Parse(raw, "C:\\Notes\\blank-lines.md");
+
+        Assert.Equal("\nBody starts here.", note.Body);
+
+        var roundTripped = FrontMatterParser.Parse(
+            FrontMatterParser.Serialize(note),
+            note.FilePath);
+
+        Assert.Equal(note.Body, roundTripped.Body);
+    }
+
+    [Fact]
+    public void Serialize_WithMalformedFrontMatter_RefusesDestructiveRewrite()
+    {
+        var raw = "---\ntitle: [broken\n# body";
+        var note = FrontMatterParser.Parse(raw, "C:\\Notes\\broken.md");
+
+        Assert.True(note.HasMalformedFrontMatter);
+        Assert.Equal(raw, note.Body);
+
+        var exception = Assert.Throws<InvalidDataException>(() =>
+            FrontMatterParser.Serialize(note));
+
+        Assert.Contains("malformed", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
 }

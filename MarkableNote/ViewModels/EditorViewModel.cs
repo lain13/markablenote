@@ -8,6 +8,7 @@ public sealed partial class EditorViewModel : ObservableObject
 {
     private readonly IMarkdownService _markdownService;
     private bool _isLoadingContent;
+    private string _lastPersistedContent = string.Empty;
 
     public EditorViewModel(IMarkdownService markdownService)
     {
@@ -70,6 +71,7 @@ public sealed partial class EditorViewModel : ObservableObject
         try
         {
             CurrentContent = content;
+            _lastPersistedContent = content;
             RefreshPreview(content);
             CursorLine = 1;
             CursorColumn = 1;
@@ -85,7 +87,11 @@ public sealed partial class EditorViewModel : ObservableObject
 
     public void MarkSaved()
     {
+        _lastPersistedContent = CurrentContent;
+        IsAutosaving = false;
         IsDirty = false;
+        HasExternalConflict = false;
+        LastSavedAt = DateTime.Now;
         StatusMessage = "Saved";
     }
 
@@ -102,8 +108,10 @@ public sealed partial class EditorViewModel : ObservableObject
 
     public void MarkAutosaved()
     {
+        _lastPersistedContent = CurrentContent;
         IsAutosaving = false;
         IsDirty = false;
+        HasExternalConflict = false;
         LastSavedAt = DateTime.Now;
         StatusMessage = "Autosaved";
     }
@@ -116,13 +124,23 @@ public sealed partial class EditorViewModel : ObservableObject
 
     public void MarkExternalConflict()
     {
+        IsAutosaving = false;
         HasExternalConflict = true;
-        StatusMessage = "External change detected. Save or reload manually.";
+        StatusMessage = "External conflict: autosave blocked. Save to resolve.";
     }
 
     public void ClearExternalConflict()
     {
         HasExternalConflict = false;
+    }
+
+    public void DiscardChanges()
+    {
+        if (CurrentNote is not null)
+            CurrentNote.Body = _lastPersistedContent;
+
+        LoadContent(_lastPersistedContent);
+        StatusMessage = "Changes discarded";
     }
 
     public void RefreshPreview()

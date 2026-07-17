@@ -1,12 +1,15 @@
 using MarkableNote.Core.Helpers;
 using MarkableNote.Core.Models;
 using MarkableNote.Core.Services.Interfaces;
+using System.Text;
 
 namespace MarkableNote.Core.Services;
 
 public sealed class NoteService : INoteService
 {
-    private const string TrashFolder = ".trash";
+    private static readonly UTF8Encoding Utf8WithoutBom = new(false);
+    private static readonly TimeSpan WatcherDebounceInterval =
+        TimeSpan.FromMilliseconds(250);
 
     public async Task<IReadOnlyList<Note>> LoadAllNotesAsync(
         string vaultPath, CancellationToken ct = default)
@@ -16,8 +19,7 @@ public sealed class NoteService : INoteService
 
         var files = Directory.GetFiles(vaultPath, "*.md",
                 SearchOption.AllDirectories)
-            .Where(f => !f.Contains(Path.DirectorySeparatorChar + TrashFolder +
-                                    Path.DirectorySeparatorChar))
+            .Where(f => !FileSystemWatcherHelper.IsInsideTrash(f))
             .ToArray();
 
         var notes = new List<Note>(files.Length);
@@ -40,15 +42,147 @@ public sealed class NoteService : INoteService
     public async Task<Note> LoadNoteAsync(
         string filePath, CancellationToken ct = default)
     {
-        var raw = await File.ReadAllTextAsync(filePath, ct);
-        return FrontMatterParser.Parse(raw, filePath);
+        const int maxAttempts = 4;
+
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                var raw = await File.ReadAllTextAsync(filePath, ct);
+                return FrontMatterParser.Parse(raw, filePath);
+            }
+            catch (Exception ex) when (
+                attempt < maxAttempts &&
+                ex is IOException or UnauthorizedAccessException)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(75 * attempt), ct);
+            }
+        }
     }
 
-    public async Task SaveNoteAsync(Note note, CancellationToken ct = default)
+    public async Task SaveNoteAsync(
+        Note note,
+        CancellationToken ct = default,
+        bool overwriteExternalChanges = false)
     {
+        var targetPath = Path.GetFullPath(note.FilePath);
+        var directory = Path.GetDirectoryName(targetPath)
+            ?? throw new InvalidOperationException("Note directory not found.");
+
+        if (!Directory.Exists(directory))
+            throw new DirectoryNotFoundException($"Note directory not found: {directory}");
+
+        await EnsureExpectedFileStateAsync(
+            note,
+            targetPath,
+            overwriteExternalChanges,
+            ct);
+
         var content = FrontMatterParser.Serialize(note);
-        note.RawContent = content;
-        await File.WriteAllTextAsync(note.FilePath, content, ct);
+
+        var tempPath = Path.Combine(
+            directory,
+            $".{Path.GetFileName(targetPath)}.{Guid.NewGuid():N}.tmp");
+
+        try
+        {
+            var bytes = Utf8WithoutBom.GetBytes(content);
+
+            await using (var stream = new FileStream(
+                             tempPath,
+                             FileMode.CreateNew,
+                             FileAccess.Write,
+                             FileShare.None,
+                             4096,
+                             FileOptions.Asynchronous | FileOptions.WriteThrough))
+            {
+                await stream.WriteAsync(bytes, ct);
+                await stream.FlushAsync(ct);
+                stream.Flush(flushToDisk: true);
+            }
+
+            ct.ThrowIfCancellationRequested();
+
+            // Check again immediately before the atomic replacement. This closes
+            // the watcher/autosave race without relying on watcher timing.
+            await EnsureExpectedFileStateAsync(
+                note,
+                targetPath,
+                overwriteExternalChanges,
+                ct);
+
+            if (File.Exists(targetPath))
+            {
+                try
+                {
+                    File.Replace(tempPath, targetPath, null, ignoreMetadataErrors: true);
+                }
+                catch (Exception ex) when (
+                    ex is IOException or PlatformNotSupportedException)
+                {
+                    // Same-directory overwrite remains atomic on supported file systems.
+                    File.Move(tempPath, targetPath, overwrite: true);
+                }
+            }
+            else
+            {
+                File.Move(tempPath, targetPath);
+            }
+
+            note.RawContent = content;
+            note.HasFileSnapshot = true;
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                try
+                {
+                    File.Delete(tempPath);
+                }
+                catch
+                {
+                    // Do not hide the original save failure with cleanup failure.
+                }
+            }
+        }
+    }
+
+    private static async Task EnsureExpectedFileStateAsync(
+        Note note,
+        string targetPath,
+        bool overwriteExternalChanges,
+        CancellationToken ct)
+    {
+        if (overwriteExternalChanges)
+            return;
+
+        if (!File.Exists(targetPath))
+        {
+            if (note.HasFileSnapshot)
+            {
+                throw new NoteConflictException(
+                    "The note was deleted outside MarkableNote.",
+                    targetPath);
+            }
+
+            return;
+        }
+
+        if (!note.HasFileSnapshot)
+        {
+            throw new NoteConflictException(
+                "A note file was created at this path outside MarkableNote.",
+                targetPath);
+        }
+
+        var currentContent = await File.ReadAllTextAsync(targetPath, ct);
+        if (!currentContent.Equals(note.RawContent, StringComparison.Ordinal))
+        {
+            throw new NoteConflictException(
+                "The note changed outside MarkableNote.",
+                targetPath);
+        }
     }
 
     public async Task<Note> CreateNoteAsync(
@@ -78,7 +212,8 @@ public sealed class NoteService : INoteService
     public async Task DeleteNoteAsync(Note note, CancellationToken ct = default)
     {
         var trashPath = Path.Combine(
-            Path.GetDirectoryName(note.FilePath)!, TrashFolder);
+            Path.GetDirectoryName(note.FilePath)!,
+            FileSystemWatcherHelper.TrashFolderName);
 
         Directory.CreateDirectory(trashPath);
 
@@ -149,6 +284,7 @@ public sealed class NoteService : INoteService
         Action<string> onDeleted,
         Action<string, string> onRenamed)
     {
+        var debouncer = new PathEventDebouncer(WatcherDebounceInterval);
         var watcher = new FileSystemWatcher(vaultPath, "*.md")
         {
             IncludeSubdirectories = true,
@@ -159,10 +295,39 @@ public sealed class NoteService : INoteService
             EnableRaisingEvents = true
         };
 
-        watcher.Changed += (_, e) => onChanged(e.FullPath);
-        watcher.Created += (_, e) => onChanged(e.FullPath);
-        watcher.Deleted += (_, e) => onDeleted(e.FullPath);
-        watcher.Renamed += (_, e) => onRenamed(e.OldFullPath, e.FullPath);
+        watcher.Changed += (_, e) =>
+        {
+            if (!FileSystemWatcherHelper.IsInsideTrash(e.FullPath) &&
+                debouncer.ShouldProcess($"changed:{e.FullPath}"))
+            {
+                onChanged(e.FullPath);
+            }
+        };
+        watcher.Created += (_, e) =>
+        {
+            if (!FileSystemWatcherHelper.IsInsideTrash(e.FullPath) &&
+                debouncer.ShouldProcess($"changed:{e.FullPath}"))
+            {
+                onChanged(e.FullPath);
+            }
+        };
+        watcher.Deleted += (_, e) =>
+        {
+            if (!FileSystemWatcherHelper.IsInsideTrash(e.FullPath) &&
+                debouncer.ShouldProcess($"deleted:{e.FullPath}"))
+            {
+                onDeleted(e.FullPath);
+            }
+        };
+        watcher.Renamed += (_, e) =>
+        {
+            if (!FileSystemWatcherHelper.IsInsideTrash(e.OldFullPath) &&
+                !FileSystemWatcherHelper.IsInsideTrash(e.FullPath) &&
+                debouncer.ShouldProcess($"renamed:{e.OldFullPath}|{e.FullPath}"))
+            {
+                onRenamed(e.OldFullPath, e.FullPath);
+            }
+        };
 
         return watcher;
     }

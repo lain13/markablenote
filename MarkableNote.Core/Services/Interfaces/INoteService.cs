@@ -11,7 +11,8 @@ public interface INoteService
         CancellationToken ct = default);
 
     Task SaveNoteAsync(Note note,
-        CancellationToken ct = default);
+        CancellationToken ct = default,
+        bool overwriteExternalChanges = false);
 
     Task<Note> CreateNoteAsync(string vaultPath, string title,
         IEnumerable<string>? tags = null,

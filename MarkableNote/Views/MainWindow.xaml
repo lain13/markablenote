@@ -69,9 +69,13 @@
                                   VerticalAlignment="Center"
                                   Margin="16,0,0,0" />
 
+                        <Button Content="New"
+                                Command="{Binding CreateNewNoteCommand}"
+                                Margin="16,0,0,0" />
+
                         <Button Content="Open Vault"
                                 Command="{Binding ChooseVaultCommand}"
-                                Margin="16,0,0,0" />
+                                Margin="8,0,0,0" />
 
                         <Button Content="Save"
                                 Command="{Binding SaveCurrentNoteCommand}"

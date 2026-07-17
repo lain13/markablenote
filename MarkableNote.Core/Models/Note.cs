@@ -13,7 +13,11 @@ public sealed class Note
     public bool IsPinned { get; set; }
 
     public string RawContent { get; set; } = string.Empty;
+    public bool HasFileSnapshot { get; set; }
     public string Body { get; set; } = string.Empty;
+    public Dictionary<string, object?> AdditionalFrontMatter { get; set; } =
+        new(StringComparer.OrdinalIgnoreCase);
+    public bool HasMalformedFrontMatter { get; set; }
 
     public bool HasTag(string tag) =>
         Tags.Any(t => t.Equals(tag, StringComparison.OrdinalIgnoreCase));

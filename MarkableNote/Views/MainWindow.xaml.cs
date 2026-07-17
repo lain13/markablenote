@@ -68,6 +68,11 @@ public partial class MainWindow : Window
         {
             switch (e.Key)
             {
+                case Key.N:
+                    await vm.CreateNewNoteAsync();
+                    e.Handled = true;
+                    break;
+
                 case Key.F:
                     SearchBox.Focus();
                     SearchBox.SelectAll();

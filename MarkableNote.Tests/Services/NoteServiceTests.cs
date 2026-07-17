@@ -55,4 +55,121 @@ public class NoteServiceTests
                 Directory.Delete(tempDir, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task LoadAllNotesAsync_ExcludesNestedTrashFoldersCaseInsensitively()
+    {
+        var tempDir = CreateTempDirectory();
+
+        try
+        {
+            var ct = TestContext.Current.CancellationToken;
+            var service = new NoteService();
+            await service.CreateNoteAsync(tempDir, "Visible", ct: ct);
+
+            var nestedTrash = Path.Combine(tempDir, "Archive", ".TRASH", "Nested");
+            Directory.CreateDirectory(nestedTrash);
+            await File.WriteAllTextAsync(
+                Path.Combine(nestedTrash, "Hidden.md"),
+                "# Hidden",
+                ct);
+
+            var notes = await service.LoadAllNotesAsync(tempDir, ct);
+
+            var note = Assert.Single(notes);
+            Assert.Equal("Visible", note.Title);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task SaveNoteAsync_WritesCompleteContentWithoutLeavingTempFiles()
+    {
+        var tempDir = CreateTempDirectory();
+
+        try
+        {
+            var ct = TestContext.Current.CancellationToken;
+            var service = new NoteService();
+            var note = await service.CreateNoteAsync(tempDir, "Atomic", ct: ct);
+            note.Body = "First line\n\nSecond line";
+
+            await service.SaveNoteAsync(note, ct);
+
+            var reloaded = await service.LoadNoteAsync(note.FilePath, ct);
+            Assert.Equal(note.Body, reloaded.Body);
+            Assert.Empty(Directory.GetFiles(tempDir, "*.tmp", SearchOption.AllDirectories));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task SaveNoteAsync_WithMalformedFrontMatter_LeavesOriginalFileUnchanged()
+    {
+        var tempDir = CreateTempDirectory();
+
+        try
+        {
+            var ct = TestContext.Current.CancellationToken;
+            var service = new NoteService();
+            var path = Path.Combine(tempDir, "Broken.md");
+            var original = "---\ntitle: [broken\n# body";
+            await File.WriteAllTextAsync(path, original, ct);
+            var note = await service.LoadNoteAsync(path, ct);
+
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                service.SaveNoteAsync(note, ct));
+
+            Assert.Equal(original, await File.ReadAllTextAsync(path, ct));
+            Assert.Empty(Directory.GetFiles(tempDir, "*.tmp", SearchOption.AllDirectories));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task SaveNoteAsync_WhenFileChangedExternally_DoesNotOverwrite()
+    {
+        var tempDir = CreateTempDirectory();
+
+        try
+        {
+            var ct = TestContext.Current.CancellationToken;
+            var service = new NoteService();
+            var note = await service.CreateNoteAsync(tempDir, "Conflict", ct: ct);
+            note.Body = "Local edit";
+            var externalContent = "# External edit\n";
+            await File.WriteAllTextAsync(note.FilePath, externalContent, ct);
+
+            await Assert.ThrowsAsync<NoteConflictException>(() =>
+                service.SaveNoteAsync(note, ct));
+
+            Assert.Equal(
+                externalContent,
+                await File.ReadAllTextAsync(note.FilePath, ct));
+            Assert.Empty(Directory.GetFiles(tempDir, "*.tmp", SearchOption.AllDirectories));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    private static string CreateTempDirectory()
+    {
+        var path = Path.Combine(
+            Path.GetTempPath(),
+            "MarkableNoteTests",
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(path);
+        return path;
+    }
 }

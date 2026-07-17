@@ -1,7 +1,11 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MarkableNote.Core.Helpers;
 using MarkableNote.Core.Models;
+using MarkableNote.Core.Services;
 using MarkableNote.Core.Services.Interfaces;
+using MarkableNote.Services;
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.IO;
 
@@ -11,10 +15,14 @@ public sealed partial class MainViewModel : ObservableObject
 {
     private readonly INoteService _noteService;
     private readonly ISettingsService _settingsService;
+    private readonly IUserPromptService _userPromptService;
 
     private IDisposable? _vaultWatcher;
     private CancellationTokenSource? _autosaveCts;
-    private readonly HashSet<string> _internalSavePaths = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _internalSavePaths =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly SemaphoreSlim _navigationGate = new(1, 1);
+    private bool _isApplyingSelectedNote;
 
     [ObservableProperty] private string _title = "MarkableNote";
     [ObservableProperty] private bool _isLoading;
@@ -26,7 +34,8 @@ public sealed partial class MainViewModel : ObservableObject
         SettingsViewModel settingsViewModel,
         CommandPaletteViewModel commandPaletteViewModel,
         INoteService noteService,
-        ISettingsService settingsService)
+        ISettingsService settingsService,
+        IUserPromptService userPromptService)
     {
         Editor = editorViewModel;
         NoteList = noteListViewModel;
@@ -35,6 +44,7 @@ public sealed partial class MainViewModel : ObservableObject
         CommandPalette = commandPaletteViewModel;
         _noteService = noteService;
         _settingsService = settingsService;
+        _userPromptService = userPromptService;
 
         NoteList.PropertyChanged += OnNoteListPropertyChanged;
         TagTree.PropertyChanged += OnTagTreePropertyChanged;
@@ -124,7 +134,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        await SaveCurrentNoteCoreAsync("Saved");
+        await SaveCurrentNoteWithConflictResolutionAsync("Saved");
     }
 
     [RelayCommand]
@@ -174,13 +184,22 @@ public sealed partial class MainViewModel : ObservableObject
 
         var noteToDelete = Editor.CurrentNote;
 
-        _internalSavePaths.Add(noteToDelete.FilePath);
+        TrackInternalFileOperation(noteToDelete.FilePath);
 
         try
         {
             await _noteService.DeleteNoteAsync(noteToDelete);
 
-            NoteList.RemoveNote(noteToDelete);
+            _isApplyingSelectedNote = true;
+            try
+            {
+                NoteList.RemoveNote(noteToDelete);
+            }
+            finally
+            {
+                _isApplyingSelectedNote = false;
+            }
+
             TagTree.LoadFromNotes(NoteList.AllNotes);
             Editor.LoadNote(NoteList.SelectedNote);
 
@@ -188,10 +207,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         finally
         {
-            _ = Task.Delay(1000).ContinueWith(_ =>
-            {
-                _internalSavePaths.Remove(noteToDelete.FilePath);
-            });
+            ScheduleInternalFileOperationExpiry(noteToDelete.FilePath);
         }
     }
 
@@ -224,15 +240,15 @@ public sealed partial class MainViewModel : ObservableObject
             return;
 
         var oldPath = Editor.CurrentNote.FilePath;
-        _internalSavePaths.Add(oldPath);
+        TrackInternalFileOperation(oldPath);
 
         try
         {
             var renamed = await _noteService.RenameNoteAsync(Editor.CurrentNote, newTitle);
 
-            _internalSavePaths.Add(renamed.FilePath);
+            TrackInternalFileOperation(renamed.FilePath);
 
-            NoteList.UpsertNote(renamed);
+            NoteList.UpsertNote(renamed, selectNote: true);
             TagTree.LoadFromNotes(NoteList.AllNotes);
             Editor.LoadNote(renamed);
 
@@ -240,11 +256,10 @@ public sealed partial class MainViewModel : ObservableObject
         }
         finally
         {
-            _ = Task.Delay(1000).ContinueWith(_ =>
-            {
-                _internalSavePaths.Remove(oldPath);
-                _internalSavePaths.Remove(Editor.CurrentNote?.FilePath ?? string.Empty);
-            });
+            ScheduleInternalFileOperationExpiry(oldPath);
+
+            if (Editor.CurrentNote is not null)
+                ScheduleInternalFileOperationExpiry(Editor.CurrentNote.FilePath);
         }
     }
 
@@ -258,6 +273,133 @@ public sealed partial class MainViewModel : ObservableObject
     public void ToggleReadOnly()
     {
         Editor.IsReadOnly = !Editor.IsReadOnly;
+    }
+
+    [RelayCommand]
+    public async Task CreateNewNoteAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Settings.VaultPath) ||
+            !Directory.Exists(Settings.VaultPath))
+        {
+            Editor.SetStatus("Open a vault first to create notes");
+            return;
+        }
+
+        var dialog = new Views.Dialogs.NewNoteDialog
+        {
+            Owner = Application.Current.MainWindow
+        };
+
+        if (dialog.ShowDialog() != true)
+            return;
+
+        var title = dialog.NoteTitle.Trim();
+        var tags = dialog.Tags;
+        string? createdPath = null;
+
+        try
+        {
+            var note = await _noteService.CreateNoteAsync(
+                Settings.VaultPath, title, tags);
+            createdPath = note.FilePath;
+
+            TrackInternalFileOperation(note.FilePath);
+
+            NoteList.UpsertNote(note);
+            TagTree.LoadFromNotes(NoteList.AllNotes);
+
+            if (await TryNavigateToNoteAsync(note))
+                Editor.SetStatus($"Created: {title}");
+            else
+                Editor.SetStatus($"Created without opening: {title}");
+        }
+        catch (Exception ex)
+        {
+            Editor.SetStatus($"Failed to create note: {ex.Message}");
+        }
+        finally
+        {
+            if (createdPath is not null)
+                ScheduleInternalFileOperationExpiry(createdPath);
+        }
+    }
+
+    public async Task<bool> TryNavigateToNoteAsync(Note? targetNote)
+    {
+        await _navigationGate.WaitAsync();
+
+        try
+        {
+            var currentNote = Editor.CurrentNote;
+
+            if (ReferenceEquals(currentNote, targetNote))
+            {
+                SetSelectedNote(targetNote);
+                return true;
+            }
+
+            _autosaveCts?.Cancel();
+
+            if (currentNote is not null && Editor.IsDirty)
+            {
+                var choice = _userPromptService.ConfirmDirtyNoteNavigation(
+                    currentNote,
+                    targetNote,
+                    Editor.CanSaveCurrentNote);
+
+                switch (choice)
+                {
+                    case DirtyNoteNavigationChoice.Cancel:
+                        SetSelectedNote(currentNote);
+                        Editor.SetStatus("Navigation canceled; unsaved changes kept");
+                        ScheduleAutosave();
+                        return false;
+
+                    case DirtyNoteNavigationChoice.Save:
+                    {
+                        var result = await SaveCurrentNoteWithConflictResolutionAsync("Saved");
+                        if (result is SaveResolutionResult.Canceled or
+                            SaveResolutionResult.Failed or
+                            SaveResolutionResult.Blocked)
+                        {
+                            SetSelectedNote(Editor.CurrentNote);
+                            ScheduleAutosave();
+                            return false;
+                        }
+
+                        break;
+                    }
+
+                    case DirtyNoteNavigationChoice.Discard:
+                        if (Editor.HasExternalConflict)
+                        {
+                            if (!await ReloadCurrentNoteAsync())
+                            {
+                                SetSelectedNote(Editor.CurrentNote);
+                                return false;
+                            }
+                        }
+                        else
+                        {
+                            Editor.DiscardChanges();
+                        }
+
+                        break;
+                }
+            }
+
+            SetSelectedNote(targetNote);
+            Editor.LoadNote(targetNote);
+
+            if (targetNote is not null)
+                Settings.LastOpenedNoteId = targetNote.FilePath;
+
+            return true;
+        }
+        finally
+        {
+            _navigationGate.Release();
+        }
     }
 
     public async Task SaveSettingsAsync()
@@ -276,45 +418,124 @@ public sealed partial class MainViewModel : ObservableObject
         _vaultWatcher?.Dispose();
     }
 
-    private async Task SaveCurrentNoteCoreAsync(string successMessage, bool isAutosave = false)
+    private async Task<SaveResolutionResult> SaveCurrentNoteWithConflictResolutionAsync(
+        string successMessage,
+        bool isAutosave = false)
     {
         if (Editor.CurrentNote is null || !Editor.CanSaveCurrentNote)
-            return;
+            return SaveResolutionResult.Blocked;
+
+        var allowConflictOverwrite = false;
+
+        if (Editor.HasExternalConflict)
+        {
+            if (isAutosave)
+            {
+                Editor.SetStatus("External conflict: autosave blocked. Save to resolve.");
+                return SaveResolutionResult.Blocked;
+            }
+
+            switch (_userPromptService.ConfirmExternalConflict(Editor.CurrentNote))
+            {
+                case ExternalConflictChoice.Cancel:
+                    Editor.SetStatus("Conflict unresolved; file was not saved");
+                    return SaveResolutionResult.Canceled;
+
+                case ExternalConflictChoice.Reload:
+                    return await ReloadCurrentNoteAsync()
+                        ? SaveResolutionResult.Reloaded
+                        : SaveResolutionResult.Failed;
+
+                case ExternalConflictChoice.Overwrite:
+                    allowConflictOverwrite = true;
+                    break;
+            }
+        }
+
+        return await SaveCurrentNoteCoreAsync(
+                successMessage,
+                isAutosave,
+                allowConflictOverwrite)
+            ? SaveResolutionResult.Saved
+            : SaveResolutionResult.Failed;
+    }
+
+    private async Task<bool> SaveCurrentNoteCoreAsync(
+        string successMessage,
+        bool isAutosave = false,
+        bool allowConflictOverwrite = false)
+    {
+        var note = Editor.CurrentNote;
+
+        if (note is null || !Editor.CanSaveCurrentNote)
+            return false;
+
+        if (Editor.HasExternalConflict && !allowConflictOverwrite)
+        {
+            Editor.SetStatus("External conflict: save blocked until explicitly resolved");
+            return false;
+        }
+
+        if (allowConflictOverwrite)
+            Editor.ClearExternalConflict();
 
         if (isAutosave)
             Editor.MarkAutosaving();
 
-        Editor.CurrentNote.Body = Editor.CurrentContent;
+        note.Body = Editor.CurrentContent;
+        var path = note.FilePath;
 
-        _internalSavePaths.Add(Editor.CurrentNote.FilePath);
+        TrackInternalFileOperation(path);
 
         try
         {
-            await _noteService.SaveNoteAsync(Editor.CurrentNote);
+            await _noteService.SaveNoteAsync(
+                note,
+                overwriteExternalChanges: allowConflictOverwrite);
 
-            if (isAutosave)
-                Editor.MarkAutosaved();
-            else
-                Editor.MarkSaved();
+            if (ReferenceEquals(Editor.CurrentNote, note))
+            {
+                if (isAutosave)
+                    Editor.MarkAutosaved();
+                else
+                    Editor.MarkSaved();
 
-            Editor.SetStatus(successMessage);
+                Editor.SetStatus(successMessage);
+            }
 
-            Settings.LastOpenedNoteId = Editor.CurrentNote.FilePath;
-            await SaveSettingsAsync();
+            Settings.LastOpenedNoteId = path;
 
             NoteList.Refresh();
             TagTree.LoadFromNotes(NoteList.AllNotes);
+
+            try
+            {
+                await SaveSettingsAsync();
+            }
+            catch (Exception ex)
+            {
+                Editor.SetStatus($"{successMessage}; settings update failed: {ex.Message}");
+            }
+
+            return true;
+        }
+        catch (NoteConflictException)
+        {
+            _autosaveCts?.Cancel();
+            Editor.MarkExternalConflict();
+            return false;
         }
         catch (Exception ex)
         {
+            if (allowConflictOverwrite)
+                Editor.MarkExternalConflict();
+
             Editor.MarkSaveFailed($"Save failed: {ex.Message}");
+            return false;
         }
         finally
         {
-            _ = Task.Delay(1000).ContinueWith(_ =>
-            {
-                _internalSavePaths.Remove(Editor.CurrentNote?.FilePath ?? string.Empty);
-            });
+            ScheduleInternalFileOperationExpiry(path);
         }
     }
 
@@ -329,11 +550,23 @@ public sealed partial class MainViewModel : ObservableObject
         if (!Editor.CanSaveCurrentNote)
             return;
 
+        if (Editor.HasExternalConflict)
+        {
+            _autosaveCts?.Cancel();
+            Editor.SetStatus("External conflict: autosave blocked. Save to resolve.");
+            return;
+        }
+
         _autosaveCts?.Cancel();
         _autosaveCts?.Dispose();
 
         _autosaveCts = new CancellationTokenSource();
         var token = _autosaveCts.Token;
+        var notePath = Editor.CurrentNote?.FilePath;
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+
+        if (dispatcher is null)
+            return;
 
         _ = Task.Run(async () =>
         {
@@ -341,15 +574,23 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 await Task.Delay(1500, token);
 
-                await System.Windows.Application.Current.Dispatcher.InvokeAsync(async () =>
+                var operation = dispatcher.InvokeAsync(async () =>
                 {
                     if (!token.IsCancellationRequested &&
                         Editor.IsDirty &&
-                        Editor.CanSaveCurrentNote)
+                        Editor.CanSaveCurrentNote &&
+                        !Editor.HasExternalConflict &&
+                        Editor.CurrentNote?.FilePath.Equals(
+                            notePath,
+                            StringComparison.OrdinalIgnoreCase) == true)
                     {
-                        await SaveCurrentNoteCoreAsync("Autosaved", isAutosave: true);
+                        await SaveCurrentNoteWithConflictResolutionAsync(
+                            "Autosaved",
+                            isAutosave: true);
                     }
                 });
+
+                await operation.Task.Unwrap();
             }
             catch (TaskCanceledException)
             {
@@ -398,10 +639,13 @@ public sealed partial class MainViewModel : ObservableObject
 
     private async Task HandleExternalChangedAsync(string path)
     {
-        if (_internalSavePaths.Contains(path))
+        if (FileSystemWatcherHelper.IsInsideTrash(path) ||
+            _internalSavePaths.ContainsKey(path))
+        {
             return;
+        }
 
-        await System.Windows.Application.Current.Dispatcher.InvokeAsync(async () =>
+        await RunOnUiThreadAsync(async () =>
         {
             if (!File.Exists(path))
                 return;
@@ -412,6 +656,7 @@ public sealed partial class MainViewModel : ObservableObject
                 current.FilePath.Equals(path, StringComparison.OrdinalIgnoreCase) &&
                 Editor.IsDirty)
             {
+                _autosaveCts?.Cancel();
                 Editor.MarkExternalConflict();
                 return;
             }
@@ -419,7 +664,17 @@ public sealed partial class MainViewModel : ObservableObject
             try
             {
                 var note = await _noteService.LoadNoteAsync(path);
-                NoteList.UpsertNote(note);
+
+                _isApplyingSelectedNote = true;
+                try
+                {
+                    NoteList.UpsertNote(note);
+                }
+                finally
+                {
+                    _isApplyingSelectedNote = false;
+                }
+
                 TagTree.LoadFromNotes(NoteList.AllNotes);
 
                 if (current is not null &&
@@ -433,21 +688,43 @@ public sealed partial class MainViewModel : ObservableObject
                     Editor.SetStatus("External note updated");
                 }
             }
-            catch
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // Ignore transient file locks.
+                Editor.SetStatus("External note is temporarily unavailable");
             }
         });
     }
 
     private async Task HandleExternalDeletedAsync(string path)
     {
-        if (_internalSavePaths.Contains(path))
-            return;
-
-        await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+        if (FileSystemWatcherHelper.IsInsideTrash(path) ||
+            _internalSavePaths.ContainsKey(path))
         {
-            NoteList.RemoveNoteByPath(path);
+            return;
+        }
+
+        await RunOnUiThreadAsync(() =>
+        {
+            if (Editor.CurrentNote is not null &&
+                Editor.CurrentNote.FilePath.Equals(path, StringComparison.OrdinalIgnoreCase) &&
+                Editor.IsDirty)
+            {
+                _autosaveCts?.Cancel();
+                Editor.MarkExternalConflict();
+                Editor.SetStatus("External deletion conflict: autosave blocked. Save to recreate.");
+                return Task.CompletedTask;
+            }
+
+            _isApplyingSelectedNote = true;
+            try
+            {
+                NoteList.RemoveNoteByPath(path);
+            }
+            finally
+            {
+                _isApplyingSelectedNote = false;
+            }
+
             TagTree.LoadFromNotes(NoteList.AllNotes);
 
             if (Editor.CurrentNote is not null &&
@@ -457,29 +734,53 @@ public sealed partial class MainViewModel : ObservableObject
             }
 
             Editor.SetStatus("External note removed");
+            return Task.CompletedTask;
         });
     }
 
     private async Task HandleExternalRenamedAsync(string oldPath, string newPath)
     {
-        if (_internalSavePaths.Contains(oldPath) || _internalSavePaths.Contains(newPath))
-            return;
-
-        await System.Windows.Application.Current.Dispatcher.InvokeAsync(async () =>
+        if (FileSystemWatcherHelper.IsInsideTrash(oldPath) ||
+            FileSystemWatcherHelper.IsInsideTrash(newPath) ||
+            _internalSavePaths.ContainsKey(oldPath) ||
+            _internalSavePaths.ContainsKey(newPath))
         {
-            NoteList.RemoveNoteByPath(oldPath);
+            return;
+        }
 
-            if (File.Exists(newPath))
+        await RunOnUiThreadAsync(async () =>
+        {
+            if (Editor.CurrentNote is not null &&
+                Editor.CurrentNote.FilePath.Equals(oldPath, StringComparison.OrdinalIgnoreCase) &&
+                Editor.IsDirty)
             {
-                try
+                _autosaveCts?.Cancel();
+                Editor.MarkExternalConflict();
+                Editor.SetStatus("External rename conflict: autosave blocked");
+                return;
+            }
+
+            _isApplyingSelectedNote = true;
+            try
+            {
+                NoteList.RemoveNoteByPath(oldPath);
+
+                if (File.Exists(newPath))
                 {
-                    var note = await _noteService.LoadNoteAsync(newPath);
-                    NoteList.UpsertNote(note);
+                    try
+                    {
+                        var note = await _noteService.LoadNoteAsync(newPath);
+                        NoteList.UpsertNote(note);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        Editor.SetStatus("Renamed note is temporarily unavailable");
+                    }
                 }
-                catch
-                {
-                    // Ignore transient file locks.
-                }
+            }
+            finally
+            {
+                _isApplyingSelectedNote = false;
             }
 
             TagTree.LoadFromNotes(NoteList.AllNotes);
@@ -487,16 +788,22 @@ public sealed partial class MainViewModel : ObservableObject
         });
     }
 
-    private void OnNoteListPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    private async void OnNoteListPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(NoteListViewModel.SelectedNote))
+        if (e.PropertyName != nameof(NoteListViewModel.SelectedNote) ||
+            _isApplyingSelectedNote)
         {
-            _autosaveCts?.Cancel();
+            return;
+        }
 
-            Editor.LoadNote(NoteList.SelectedNote);
-
-            if (NoteList.SelectedNote is not null)
-                Settings.LastOpenedNoteId = NoteList.SelectedNote.FilePath;
+        try
+        {
+            await TryNavigateToNoteAsync(NoteList.SelectedNote);
+        }
+        catch (Exception ex)
+        {
+            SetSelectedNote(Editor.CurrentNote);
+            Editor.SetStatus($"Could not change notes: {ex.Message}");
         }
     }
 
@@ -521,10 +828,117 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    private async Task<bool> ReloadCurrentNoteAsync()
+    {
+        var current = Editor.CurrentNote;
+
+        if (current is null || !File.Exists(current.FilePath))
+        {
+            Editor.SetStatus("Cannot reload because the external file no longer exists");
+            return false;
+        }
+
+        try
+        {
+            var reloaded = await _noteService.LoadNoteAsync(current.FilePath);
+
+            _isApplyingSelectedNote = true;
+            try
+            {
+                NoteList.UpsertNote(reloaded);
+                NoteList.SelectedNote = NoteList.FindByPath(reloaded.FilePath) ?? reloaded;
+            }
+            finally
+            {
+                _isApplyingSelectedNote = false;
+            }
+
+            TagTree.LoadFromNotes(NoteList.AllNotes);
+            Editor.LoadNote(reloaded);
+            Editor.SetStatus("Reloaded external version; editor changes discarded");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Editor.SetStatus($"Failed to reload external version: {ex.Message}");
+            return false;
+        }
+    }
+
+    private void SetSelectedNote(Note? note)
+    {
+        _isApplyingSelectedNote = true;
+
+        try
+        {
+            NoteList.SelectedNote = note;
+        }
+        finally
+        {
+            _isApplyingSelectedNote = false;
+        }
+    }
+
+    private void TrackInternalFileOperation(string path)
+    {
+        if (!string.IsNullOrWhiteSpace(path))
+            _internalSavePaths[path] = DateTimeOffset.UtcNow;
+    }
+
+    private void ScheduleInternalFileOperationExpiry(string path)
+    {
+        if (!_internalSavePaths.TryGetValue(path, out var trackedAt))
+            return;
+
+        _ = ExpireInternalFileOperationAsync(path, trackedAt);
+    }
+
+    private async Task ExpireInternalFileOperationAsync(
+        string path,
+        DateTimeOffset trackedAt)
+    {
+        await Task.Delay(1000);
+
+        if (_internalSavePaths.TryGetValue(path, out var currentTrackedAt) &&
+            currentTrackedAt == trackedAt)
+        {
+            _internalSavePaths.TryRemove(path, out _);
+        }
+    }
+
+    private static async Task RunOnUiThreadAsync(Func<Task> action)
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+
+        if (dispatcher is null || dispatcher.CheckAccess())
+        {
+            await action();
+            return;
+        }
+
+        var operation = dispatcher.InvokeAsync(action);
+        await operation.Task.Unwrap();
+    }
+
+    private enum SaveResolutionResult
+    {
+        Saved,
+        Reloaded,
+        Canceled,
+        Failed,
+        Blocked
+    }
+
     private void ConfigureCommandPalette()
     {
         CommandPalette.SetCommands(
         [
+            new CommandPaletteItemViewModel
+            {
+                Title = "New Note",
+                Description = "Create a new Markdown note",
+                Command = CreateNewNoteCommand
+            },
             new CommandPaletteItemViewModel
             {
                 Title = "Open Vault",

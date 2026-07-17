@@ -1,6 +1,7 @@
 using MarkableNote.Core.Services;
 using MarkableNote.Core.Services.Interfaces;
 using MarkableNote.ViewModels;
+using MarkableNote.Services;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace MarkableNote;
@@ -15,6 +16,7 @@ internal static class DependencyInjection
         services.AddSingleton<IMarkdownService, MarkdownService>();
         services.AddSingleton<ISearchService, SearchService>();
         services.AddSingleton<ISettingsService, SettingsService>();
+        services.AddSingleton<IUserPromptService, MessageBoxUserPromptService>();
 
         services.AddSingleton<EditorViewModel>();
         services.AddSingleton<NoteListViewModel>();

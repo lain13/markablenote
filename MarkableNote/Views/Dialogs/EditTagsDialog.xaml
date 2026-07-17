@@ -1,0 +1,47 @@
+<Window x:Class="MarkableNote.Views.Dialogs.EditTagsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Edit Tags"
+        Width="460"
+        Height="190"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Text="Tags (comma separated)"
+                   Margin="0,0,0,6" />
+
+        <TextBox x:Name="TagsTextBox"
+                 Grid.Row="1"
+                 Height="28"
+                 Text="{Binding TagsText, UpdateSourceTrigger=PropertyChanged}" />
+
+        <TextBlock Grid.Row="2"
+                   Text="Nested paths such as Work/ProjectA are preserved."
+                   Foreground="{StaticResource Brush.TextMuted}"
+                   FontSize="11"
+                   Margin="0,8,0,0" />
+
+        <StackPanel Grid.Row="4"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Margin="0,16,0,0">
+            <Button Content="Cancel"
+                    Width="80"
+                    Margin="0,0,8,0"
+                    IsCancel="True" />
+
+            <Button Content="Save Tags"
+                    Width="90"
+                    IsDefault="True"
+                    Click="SaveButton_OnClick" />
+        </StackPanel>
+    </Grid>
+</Window>

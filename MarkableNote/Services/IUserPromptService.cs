@@ -24,4 +24,10 @@ public interface IUserPromptService
         bool canSave);
 
     ExternalConflictChoice ConfirmExternalConflict(Note currentNote);
+
+    DirtyNoteNavigationChoice ConfirmDirtyNoteDuplication(
+        Note currentNote,
+        bool canSave);
+
+    bool TryEditTags(Note currentNote, out string tagsText);
 }

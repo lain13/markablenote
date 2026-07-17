@@ -64,6 +64,12 @@ public sealed partial class MainViewModel : ObservableObject
 
     public CommandPaletteViewModel CommandPalette { get; }
 
+    public string FavoriteActionLabel =>
+        Editor.CurrentNote?.IsFavorited == true ? "★ Fav" : "☆ Fav";
+
+    public string PinActionLabel =>
+        Editor.CurrentNote?.IsPinned == true ? "Unpin" : "Pin";
+
     [RelayCommand]
     public async Task InitializeAsync()
     {
@@ -135,6 +141,148 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         await SaveCurrentNoteWithConflictResolutionAsync("Saved");
+    }
+
+    [RelayCommand]
+    public async Task ToggleFavoriteAsync()
+    {
+        var note = GetCurrentRealNote("favorited or unfavorited");
+        if (note is null)
+            return;
+
+        var oldValue = note.IsFavorited;
+        var newValue = !oldValue;
+
+        await PersistCurrentMetadataChangeAsync(
+            note,
+            apply: n => n.IsFavorited = newValue,
+            rollback: n => n.IsFavorited = oldValue,
+            successMessage: newValue ? "Added to favorites" : "Removed from favorites");
+    }
+
+    [RelayCommand]
+    public async Task TogglePinAsync()
+    {
+        var note = GetCurrentRealNote("pinned or unpinned");
+        if (note is null)
+            return;
+
+        var oldValue = note.IsPinned;
+        var newValue = !oldValue;
+
+        await PersistCurrentMetadataChangeAsync(
+            note,
+            apply: n => n.IsPinned = newValue,
+            rollback: n => n.IsPinned = oldValue,
+            successMessage: newValue ? "Pinned note" : "Unpinned note");
+    }
+
+    [RelayCommand]
+    public async Task EditTagsAsync()
+    {
+        var note = GetCurrentRealNote("edited");
+        if (note is null)
+            return;
+
+        if (!_userPromptService.TryEditTags(note, out var tagsText))
+        {
+            Editor.SetStatus("Tag edit canceled; file was not changed");
+            return;
+        }
+
+        var oldTags = note.Tags.ToList();
+        var newTags = TagInputNormalizer.Normalize(tagsText);
+
+        if (oldTags.SequenceEqual(newTags, StringComparer.Ordinal))
+        {
+            Editor.SetStatus("Tags unchanged");
+            return;
+        }
+
+        await PersistCurrentMetadataChangeAsync(
+            note,
+            apply: n => n.Tags = newTags,
+            rollback: n => n.Tags = oldTags,
+            successMessage: "Updated tags");
+    }
+
+    [RelayCommand]
+    public async Task DuplicateNoteAsync()
+    {
+        var source = GetCurrentRealNote("duplicated");
+        if (source is null)
+            return;
+
+        if (Editor.IsDirty)
+        {
+            var choice = _userPromptService.ConfirmDirtyNoteDuplication(
+                source,
+                Editor.CanSaveCurrentNote);
+
+            if (!await ResolveDirtyCurrentNoteAsync(
+                    source,
+                    choice,
+                    "Duplicate canceled; no copy was created"))
+                return;
+
+            source = Editor.CurrentNote!;
+        }
+        else if (Editor.HasExternalConflict)
+        {
+            var conflictResult = await SaveCurrentNoteWithConflictResolutionAsync("Saved");
+            if (conflictResult is not SaveResolutionResult.Saved and
+                not SaveResolutionResult.Reloaded)
+            {
+                return;
+            }
+
+            source = Editor.CurrentNote!;
+        }
+
+        Note? duplicate = null;
+
+        try
+        {
+            duplicate = await _noteService.DuplicateNoteAsync(source);
+            TrackInternalFileOperation(duplicate.FilePath);
+
+            _isApplyingSelectedNote = true;
+            try
+            {
+                NoteList.UpsertNote(duplicate);
+                TagTree.LoadFromNotes(NoteList.AllNotes);
+
+                if (!NoteList.Notes.Any(n =>
+                        n.FilePath.Equals(
+                            duplicate.FilePath,
+                            StringComparison.OrdinalIgnoreCase)))
+                {
+                    TagTree.SelectAllNotes();
+                    NoteList.ClearSearch();
+                }
+            }
+            finally
+            {
+                _isApplyingSelectedNote = false;
+            }
+
+            if (await TryNavigateToNoteAsync(duplicate))
+                Editor.SetStatus($"Duplicated: {duplicate.Title}");
+        }
+        catch (NoteConflictException)
+        {
+            Editor.MarkExternalConflict();
+            Editor.SetStatus("Duplicate blocked because the source changed externally");
+        }
+        catch (Exception ex)
+        {
+            Editor.SetStatus($"Failed to duplicate note: {ex.Message}");
+        }
+        finally
+        {
+            if (duplicate is not null)
+                ScheduleInternalFileOperationExpiry(duplicate.FilePath);
+        }
     }
 
     [RelayCommand]
@@ -347,44 +495,10 @@ public sealed partial class MainViewModel : ObservableObject
                     targetNote,
                     Editor.CanSaveCurrentNote);
 
-                switch (choice)
+                if (!await ResolveDirtyCurrentNoteAsync(currentNote, choice))
                 {
-                    case DirtyNoteNavigationChoice.Cancel:
-                        SetSelectedNote(currentNote);
-                        Editor.SetStatus("Navigation canceled; unsaved changes kept");
-                        ScheduleAutosave();
-                        return false;
-
-                    case DirtyNoteNavigationChoice.Save:
-                    {
-                        var result = await SaveCurrentNoteWithConflictResolutionAsync("Saved");
-                        if (result is SaveResolutionResult.Canceled or
-                            SaveResolutionResult.Failed or
-                            SaveResolutionResult.Blocked)
-                        {
-                            SetSelectedNote(Editor.CurrentNote);
-                            ScheduleAutosave();
-                            return false;
-                        }
-
-                        break;
-                    }
-
-                    case DirtyNoteNavigationChoice.Discard:
-                        if (Editor.HasExternalConflict)
-                        {
-                            if (!await ReloadCurrentNoteAsync())
-                            {
-                                SetSelectedNote(Editor.CurrentNote);
-                                return false;
-                            }
-                        }
-                        else
-                        {
-                            Editor.DiscardChanges();
-                        }
-
-                        break;
+                    SetSelectedNote(Editor.CurrentNote);
+                    return false;
                 }
             }
 
@@ -409,6 +523,109 @@ public sealed partial class MainViewModel : ObservableObject
         Settings.LastOpenedNoteId = Editor.CurrentNote?.FilePath ?? Settings.LastOpenedNoteId;
 
         await _settingsService.SaveAsync(Settings.ToSettings());
+    }
+
+    private Note? GetCurrentRealNote(string action)
+    {
+        if (Editor.CurrentNote is null)
+        {
+            Editor.SetStatus("No note selected");
+            return null;
+        }
+
+        if (!Editor.CanSaveCurrentNote)
+        {
+            Editor.SetStatus($"Sample notes cannot be {action}");
+            return null;
+        }
+
+        return Editor.CurrentNote;
+    }
+
+    private async Task<bool> ResolveDirtyCurrentNoteAsync(
+        Note currentNote,
+        DirtyNoteNavigationChoice choice,
+        string cancelMessage = "Navigation canceled; unsaved changes kept")
+    {
+        _autosaveCts?.Cancel();
+
+        switch (choice)
+        {
+            case DirtyNoteNavigationChoice.Cancel:
+                Editor.SetStatus(cancelMessage);
+                ScheduleAutosave();
+                return false;
+
+            case DirtyNoteNavigationChoice.Save:
+            {
+                var result = await SaveCurrentNoteWithConflictResolutionAsync("Saved");
+                if (result is SaveResolutionResult.Canceled or
+                    SaveResolutionResult.Failed or
+                    SaveResolutionResult.Blocked)
+                {
+                    ScheduleAutosave();
+                    return false;
+                }
+
+                return true;
+            }
+
+            case DirtyNoteNavigationChoice.Discard:
+                if (Editor.HasExternalConflict)
+                    return await ReloadCurrentNoteAsync();
+
+                if (ReferenceEquals(Editor.CurrentNote, currentNote))
+                    Editor.DiscardChanges();
+
+                return true;
+
+            default:
+                return false;
+        }
+    }
+
+    private async Task<bool> PersistCurrentMetadataChangeAsync(
+        Note note,
+        Action<Note> apply,
+        Action<Note> rollback,
+        string successMessage)
+    {
+        var oldModified = note.Modified;
+
+        apply(note);
+        NotifyCurrentMetadataStateChanged();
+
+        var result = await SaveCurrentNoteWithConflictResolutionAsync(successMessage);
+        if (result == SaveResolutionResult.Saved)
+            return true;
+
+        rollback(note);
+        note.Modified = oldModified;
+
+        RefreshOrganizationViews(Editor.CurrentNote?.FilePath ?? note.FilePath);
+        NotifyCurrentMetadataStateChanged();
+        return false;
+    }
+
+    private void RefreshOrganizationViews(string? preferredFilePath = null)
+    {
+        _isApplyingSelectedNote = true;
+
+        try
+        {
+            TagTree.LoadFromNotes(NoteList.AllNotes);
+            NoteList.Refresh(preferredFilePath);
+        }
+        finally
+        {
+            _isApplyingSelectedNote = false;
+        }
+    }
+
+    private void NotifyCurrentMetadataStateChanged()
+    {
+        OnPropertyChanged(nameof(FavoriteActionLabel));
+        OnPropertyChanged(nameof(PinActionLabel));
     }
 
     public void DisposePhase6Resources()
@@ -505,8 +722,8 @@ public sealed partial class MainViewModel : ObservableObject
 
             Settings.LastOpenedNoteId = path;
 
-            NoteList.Refresh();
-            TagTree.LoadFromNotes(NoteList.AllNotes);
+            RefreshOrganizationViews(path);
+            NotifyCurrentMetadataStateChanged();
 
             try
             {
@@ -821,6 +1038,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void OnEditorPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(EditorViewModel.CurrentNote))
+            NotifyCurrentMetadataStateChanged();
+
         if (e.PropertyName == nameof(EditorViewModel.IsDirty) ||
             e.PropertyName == nameof(EditorViewModel.CurrentContent))
         {
@@ -950,6 +1170,30 @@ public sealed partial class MainViewModel : ObservableObject
                 Title = "Save Current Note",
                 Description = "Manually save the selected note",
                 Command = SaveCurrentNoteCommand
+            },
+            new CommandPaletteItemViewModel
+            {
+                Title = "Toggle Favorite",
+                Description = "Favorite or unfavorite the selected note",
+                Command = ToggleFavoriteCommand
+            },
+            new CommandPaletteItemViewModel
+            {
+                Title = "Toggle Pin",
+                Description = "Pin or unpin the selected note",
+                Command = TogglePinCommand
+            },
+            new CommandPaletteItemViewModel
+            {
+                Title = "Edit Tags",
+                Description = "Edit comma-separated tags for the selected note",
+                Command = EditTagsCommand
+            },
+            new CommandPaletteItemViewModel
+            {
+                Title = "Duplicate Note",
+                Description = "Create and open a copy of the selected note",
+                Command = DuplicateNoteCommand
             },
             new CommandPaletteItemViewModel
             {

@@ -244,10 +244,34 @@
                                             BorderBrush="{StaticResource Brush.Border}"
                                             BorderThickness="0,0,0,1">
                                         <StackPanel>
-                                            <TextBlock Text="{Binding Title}"
-                                                       FontWeight="SemiBold"
-                                                       Foreground="{StaticResource Brush.TextPrimary}"
-                                                       TextTrimming="CharacterEllipsis" />
+                                            <DockPanel LastChildFill="True">
+                                                <StackPanel DockPanel.Dock="Right"
+                                                            Orientation="Horizontal"
+                                                            Margin="8,0,0,0">
+                                                    <TextBlock Text="★"
+                                                               Foreground="#FFD166"
+                                                               FontSize="13"
+                                                               ToolTip="Favorite"
+                                                               Visibility="{Binding IsFavorited, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+                                                    <Border Background="{StaticResource Brush.Accent}"
+                                                            CornerRadius="3"
+                                                            Padding="4,0"
+                                                            Margin="5,0,0,0"
+                                                            ToolTip="Pinned"
+                                                            Visibility="{Binding IsPinned, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                        <TextBlock Text="PIN"
+                                                                   Foreground="White"
+                                                                   FontSize="9"
+                                                                   FontWeight="SemiBold" />
+                                                    </Border>
+                                                </StackPanel>
+
+                                                <TextBlock Text="{Binding Title}"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{StaticResource Brush.TextPrimary}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </DockPanel>
 
                                             <TextBlock Text="{Binding FileName}"
                                                        Foreground="{StaticResource Brush.TextMuted}"
@@ -300,18 +324,49 @@
                                 BorderBrush="{StaticResource Brush.Border}"
                                 BorderThickness="0,0,0,1">
                             <DockPanel>
+                                <StackPanel DockPanel.Dock="Right"
+                                            Orientation="Horizontal"
+                                            VerticalAlignment="Center">
+                                    <Button Content="{Binding FavoriteActionLabel}"
+                                            Command="{Binding ToggleFavoriteCommand}"
+                                            Padding="7,3"
+                                            Margin="4,0,0,0"
+                                            ToolTip="Toggle favorite for the current note"
+                                            AutomationProperties.Name="Toggle favorite" />
+
+                                    <Button Content="{Binding PinActionLabel}"
+                                            Command="{Binding TogglePinCommand}"
+                                            Padding="7,3"
+                                            Margin="4,0,0,0"
+                                            ToolTip="Toggle pinned state for the current note"
+                                            AutomationProperties.Name="Toggle pin" />
+
+                                    <Button Content="Tags"
+                                            Command="{Binding EditTagsCommand}"
+                                            Padding="7,3"
+                                            Margin="4,0,0,0"
+                                            ToolTip="Edit tags for the current note"
+                                            AutomationProperties.Name="Edit tags" />
+
+                                    <Button Content="Copy"
+                                            Command="{Binding DuplicateNoteCommand}"
+                                            Padding="7,3"
+                                            Margin="4,0,8,0"
+                                            ToolTip="Duplicate the current note"
+                                            AutomationProperties.Name="Duplicate note" />
+
+                                    <TextBlock Text="Markdown preview"
+                                               Foreground="{StaticResource Brush.TextMuted}"
+                                               VerticalAlignment="Center"
+                                               Margin="4,0,0,0" />
+                                </StackPanel>
+
                                 <TextBlock Text="{Binding Editor.CurrentNote.Title}"
                                            Foreground="{StaticResource Brush.TextPrimary}"
                                            FontWeight="SemiBold"
                                            FontSize="15"
                                            VerticalAlignment="Center"
                                            TextTrimming="CharacterEllipsis" />
-
-                                <TextBlock DockPanel.Dock="Right"
-                                           Text="Markdown preview"
-                                           Foreground="{StaticResource Brush.TextMuted}"
-                                           VerticalAlignment="Center"
-                                           Margin="12,0,0,0" />
                             </DockPanel>
                         </Border>
 

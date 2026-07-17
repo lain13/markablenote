@@ -61,4 +61,38 @@ public sealed class MessageBoxUserPromptService : IUserPromptService
             _ => ExternalConflictChoice.Cancel
         };
     }
+
+    public DirtyNoteNavigationChoice ConfirmDirtyNoteDuplication(
+        Note currentNote,
+        bool canSave)
+    {
+        if (!canSave)
+            return DirtyNoteNavigationChoice.Cancel;
+
+        var result = MessageBox.Show(
+            $"Save changes to '{currentNote.Title}' before duplicating it?\n\n" +
+            "Yes: Save   No: Discard   Cancel: Do not duplicate",
+            "Unsaved Changes",
+            MessageBoxButton.YesNoCancel,
+            MessageBoxImage.Warning);
+
+        return result switch
+        {
+            MessageBoxResult.Yes => DirtyNoteNavigationChoice.Save,
+            MessageBoxResult.No => DirtyNoteNavigationChoice.Discard,
+            _ => DirtyNoteNavigationChoice.Cancel
+        };
+    }
+
+    public bool TryEditTags(Note currentNote, out string tagsText)
+    {
+        var dialog = new Views.Dialogs.EditTagsDialog(currentNote.Tags)
+        {
+            Owner = Application.Current.MainWindow
+        };
+
+        var accepted = dialog.ShowDialog() == true;
+        tagsText = accepted ? dialog.TagsText : string.Empty;
+        return accepted;
+    }
 }

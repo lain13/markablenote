@@ -57,9 +57,9 @@ public sealed partial class NoteListViewModel : ObservableObject
         SearchQuery = string.Empty;
     }
 
-    public void Refresh()
+    public void Refresh(string? preferredFilePath = null)
     {
-        ApplyCurrentFilter(SelectedNote?.FilePath);
+        ApplyCurrentFilter(preferredFilePath ?? SelectedNote?.FilePath);
     }
 
     public void RemoveNote(Note note)
@@ -119,7 +119,12 @@ public sealed partial class NoteListViewModel : ObservableObject
         }
 
         var filtered = string.IsNullOrWhiteSpace(SearchQuery)
-            ? candidates.OrderByDescending(n => n.Modified).ToList()
+            ? candidates
+                .OrderByDescending(n => n.IsPinned)
+                .ThenByDescending(n => n.Modified)
+                .ThenBy(n => n.Title, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(n => n.FilePath, StringComparer.OrdinalIgnoreCase)
+                .ToList()
             : _searchService.Search(candidates, SearchQuery, 500).ToList();
 
         ReplaceVisibleNotes(filtered, preferredFilePath);

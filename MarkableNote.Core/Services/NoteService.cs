@@ -230,14 +230,32 @@ public sealed class NoteService : INoteService
     public async Task<Note> DuplicateNoteAsync(
         Note source, CancellationToken ct = default)
     {
-        var copyTitle = $"{source.Title} (Copy)";
-        var copy = await CreateNoteAsync(
-            Path.GetDirectoryName(source.FilePath)!,
-            copyTitle,
-            source.Tags,
+        if (string.IsNullOrWhiteSpace(source.FilePath))
+            throw new InvalidOperationException("Source note has no file path.");
+
+        var sourcePath = Path.GetFullPath(source.FilePath);
+        await EnsureExpectedFileStateAsync(
+            source,
+            sourcePath,
+            overwriteExternalChanges: false,
             ct);
 
-        copy.Body = source.Body;
+        var copyTitle = $"{source.Title} (Copy)";
+        var directory = Path.GetDirectoryName(sourcePath)
+            ?? throw new InvalidOperationException("Source note directory not found.");
+        var now = DateTime.UtcNow;
+        var copy = new Note
+        {
+            FilePath = GetUniqueFilePath(directory, ToSafeFileName(copyTitle)),
+            Title = copyTitle,
+            Tags = source.Tags.ToList(),
+            Created = now,
+            Modified = now,
+            IsFavorited = false,
+            IsPinned = false,
+            Body = source.Body
+        };
+
         await SaveNoteAsync(copy, ct);
         return copy;
     }

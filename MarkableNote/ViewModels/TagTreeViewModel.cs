@@ -26,6 +26,7 @@ public sealed partial class TagTreeViewModel : ObservableObject
 
     public void LoadFromNotes(IEnumerable<Note> notes)
     {
+        var previousSelection = SelectedTag;
         var noteList = notes.ToList();
         var actualTagRoots = _tagService.BuildTagTree(noteList).ToList();
 
@@ -50,7 +51,19 @@ public sealed partial class TagTreeViewModel : ObservableObject
             Children = actualTagRoots
         });
 
-        SelectedTag = RootTags.FirstOrDefault();
+        var matchingSelection = previousSelection is null
+            ? null
+            : FindByPath(RootTags, previousSelection.FullPath);
+
+        // If an edit removes the final occurrence of the active tag, retain the
+        // filter object until the user chooses another navigation item. This
+        // keeps the result predictably empty instead of switching to All Notes.
+        SelectedTag = matchingSelection ?? previousSelection ?? RootTags.FirstOrDefault();
+    }
+
+    public void SelectAllNotes()
+    {
+        SelectedTag = FindByPath(RootTags, AllNotesPath);
     }
 
     public bool IsAllNotesSelected =>
@@ -61,4 +74,21 @@ public sealed partial class TagTreeViewModel : ObservableObject
 
     public bool IsTagsRootSelected =>
         SelectedTag?.FullPath.Equals(TagsRootPath, StringComparison.OrdinalIgnoreCase) == true;
+
+    private static Tag? FindByPath(
+        IEnumerable<Tag> tags,
+        string fullPath)
+    {
+        foreach (var tag in tags)
+        {
+            if (tag.FullPath.Equals(fullPath, StringComparison.OrdinalIgnoreCase))
+                return tag;
+
+            var child = FindByPath(tag.Children, fullPath);
+            if (child is not null)
+                return child;
+        }
+
+        return null;
+    }
 }

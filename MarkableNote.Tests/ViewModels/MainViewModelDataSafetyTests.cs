@@ -248,6 +248,16 @@ public sealed class MainViewModelDataSafetyTests
 
         public ExternalConflictChoice ConfirmExternalConflict(Note currentNote) =>
             ConflictChoice;
+
+        public DirtyNoteNavigationChoice ConfirmDirtyNoteDuplication(
+            Note currentNote,
+            bool canSave) => NavigationChoice;
+
+        public bool TryEditTags(Note currentNote, out string tagsText)
+        {
+            tagsText = string.Empty;
+            return false;
+        }
     }
 
     private sealed class StubSettingsService : ISettingsService

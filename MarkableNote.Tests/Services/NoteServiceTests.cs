@@ -163,6 +163,48 @@ public class NoteServiceTests
         }
     }
 
+    [Fact]
+    public async Task DuplicateNoteAsync_CreatesUniqueCleanCopyWithFreshTimestamps()
+    {
+        var tempDir = CreateTempDirectory();
+
+        try
+        {
+            var ct = TestContext.Current.CancellationToken;
+            var service = new NoteService();
+            var source = await service.CreateNoteAsync(
+                tempDir,
+                "Source",
+                ["Work/ProjectA", "Personal"],
+                ct);
+            source.Body = "Duplicate body";
+            source.IsFavorited = true;
+            source.IsPinned = true;
+            await service.SaveNoteAsync(source, ct);
+            var beforeDuplicate = DateTime.UtcNow;
+
+            var first = await service.DuplicateNoteAsync(source, ct);
+            var second = await service.DuplicateNoteAsync(source, ct);
+            var afterDuplicate = DateTime.UtcNow;
+
+            Assert.NotEqual(source.FilePath, first.FilePath);
+            Assert.NotEqual(first.FilePath, second.FilePath);
+            Assert.True(File.Exists(first.FilePath));
+            Assert.True(File.Exists(second.FilePath));
+            Assert.Equal("Source (Copy)", first.Title);
+            Assert.Equal(source.Body, first.Body);
+            Assert.Equal(source.Tags, first.Tags);
+            Assert.InRange(first.Created, beforeDuplicate, afterDuplicate);
+            Assert.True(first.Modified >= first.Created);
+            Assert.False(first.IsFavorited);
+            Assert.False(first.IsPinned);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
     private static string CreateTempDirectory()
     {
         var path = Path.Combine(

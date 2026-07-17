@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using MarkableNote.Core.Helpers;
 using System.Windows;
 
 namespace MarkableNote.Views.Dialogs;
@@ -25,10 +26,7 @@ public partial class NewNoteDialog : Window
 
     public List<string> Tags =>
         DataContext is NewNoteDialogViewModel vm
-            ? vm.TagsText
-                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Where(t => !string.IsNullOrWhiteSpace(t))
-                .ToList()
+            ? TagInputNormalizer.Normalize(vm.TagsText)
             : [];
 
     private void CreateButton_OnClick(object sender, RoutedEventArgs e)

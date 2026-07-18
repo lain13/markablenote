@@ -18,6 +18,61 @@
         <converters:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibilityConverter" />
         <converters:BoolToGridLengthConverter x:Key="BoolToGridLengthConverter" />
 
+        <!-- The selected editor mode must remain visible even after keyboard
+             focus moves to another control. Each mode style is driven by the
+             editor state rather than Button focus. -->
+        <Style x:Key="ModeButtonBaseStyle"
+               TargetType="Button"
+               BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="MinWidth" Value="72" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Margin" Value="1" />
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+        </Style>
+
+        <Style x:Key="ReadModeButtonStyle"
+               TargetType="Button"
+               BasedOn="{StaticResource ModeButtonBaseStyle}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Editor.IsReading}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource Brush.AccentMuted}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="EditModeButtonStyle"
+               TargetType="Button"
+               BasedOn="{StaticResource ModeButtonBaseStyle}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Editor.IsEditing}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource Brush.AccentMuted}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="SplitModeButtonStyle"
+               TargetType="Button"
+               BasedOn="{StaticResource ModeButtonBaseStyle}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Editor.IsSplit}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource Brush.AccentMuted}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
         <!-- WebView2 uses a native child window and cannot be covered by WPF
              overlays. Keep each web surface visible only when its editor mode
              is active and no modal overlay is open. -->
@@ -399,18 +454,70 @@
                                                VerticalAlignment="Center"
                                                Margin="0,0,8,0"
                                                Visibility="{Binding Editor.IsAutosaving, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                    <Button Content="Read"
-                                            Command="{Binding ShowReaderCommand}"
-                                            IsEnabled="{Binding Editor.HasCurrentNote}"
-                                            ToolTip="Rendered reading mode" />
-                                    <Button Content="Edit"
-                                            Command="{Binding ShowEditorCommand}"
-                                            IsEnabled="{Binding Editor.HasCurrentNote}"
-                                            ToolTip="Markdown editing mode (Ctrl+E)" />
-                                    <Button Content="Split"
-                                            Command="{Binding ShowSplitEditorCommand}"
-                                            IsEnabled="{Binding Editor.HasCurrentNote}"
-                                            ToolTip="Editor and rendered preview" />
+                                    <Border Margin="0,0,8,0"
+                                            Padding="1"
+                                            Background="{DynamicResource Brush.PanelAlt}"
+                                            BorderBrush="{DynamicResource Brush.Border}"
+                                            BorderThickness="1"
+                                            CornerRadius="5">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Style="{StaticResource ReadModeButtonStyle}"
+                                                    Command="{Binding ShowReaderCommand}"
+                                                    IsEnabled="{Binding Editor.HasCurrentNote}"
+                                                    ToolTip="Rendered reading mode"
+                                                    AutomationProperties.Name="Read mode">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="&#xE736;"
+                                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                               FontSize="14"
+                                                               VerticalAlignment="Center"
+                                                               Margin="0,0,6,0" />
+                                                    <TextBlock Text="Read" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Style="{StaticResource EditModeButtonStyle}"
+                                                    Command="{Binding ShowEditorCommand}"
+                                                    IsEnabled="{Binding Editor.HasCurrentNote}"
+                                                    ToolTip="Markdown editing mode (Ctrl+E)"
+                                                    AutomationProperties.Name="Edit mode">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="&#xE70F;"
+                                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                               FontSize="14"
+                                                               VerticalAlignment="Center"
+                                                               Margin="0,0,6,0" />
+                                                    <TextBlock Text="Edit" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Style="{StaticResource SplitModeButtonStyle}"
+                                                    Command="{Binding ShowSplitEditorCommand}"
+                                                    IsEnabled="{Binding Editor.HasCurrentNote}"
+                                                    ToolTip="Editor and rendered preview"
+                                                    AutomationProperties.Name="Split mode">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Grid Width="14"
+                                                          Height="12"
+                                                          VerticalAlignment="Center"
+                                                          Margin="0,0,6,0">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition />
+                                                            <ColumnDefinition Width="2" />
+                                                            <ColumnDefinition />
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border Grid.Column="0"
+                                                                BorderBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                                BorderThickness="1"
+                                                                CornerRadius="1" />
+                                                        <Border Grid.Column="2"
+                                                                BorderBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                                BorderThickness="1"
+                                                                CornerRadius="1" />
+                                                    </Grid>
+                                                    <TextBlock Text="Split" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
+                                    </Border>
                                     <Button Style="{StaticResource IconButton}"
                                             Content="&#xE735;"
                                             Command="{Binding ToggleFavoriteCommand}"

@@ -125,6 +125,51 @@ public sealed class MainWindowXamlTests
     }
 
     [Fact]
+    public void ModeSelector_ShowsPersistentActiveEditorState()
+    {
+        var filePath = Path.Combine(GetProjectDirectory(), "Views", "MainWindow.xaml");
+        var document = XDocument.Load(filePath);
+        var xamlKey = XName.Get(
+            "Key",
+            "http://schemas.microsoft.com/winfx/2006/xaml");
+
+        var expectedStyles = new Dictionary<string, string>
+        {
+            ["ReadModeButtonStyle"] = "Editor.IsReading",
+            ["EditModeButtonStyle"] = "Editor.IsEditing",
+            ["SplitModeButtonStyle"] = "Editor.IsSplit"
+        };
+
+        foreach (var (styleName, stateProperty) in expectedStyles)
+        {
+            var style = Assert.Single(document.Descendants(), element =>
+                element.Name.LocalName == "Style" &&
+                (string?)element.Attribute(xamlKey) == styleName);
+            var activeTrigger = Assert.Single(style.Descendants(), element =>
+                element.Name.LocalName == "DataTrigger" &&
+                ((string?)element.Attribute("Binding"))?.Contains(stateProperty) == true &&
+                (string?)element.Attribute("Value") == "True");
+            var highlightedProperties = activeTrigger.Elements()
+                .Where(element => element.Name.LocalName == "Setter")
+                .Select(element => (string?)element.Attribute("Property"))
+                .ToArray();
+
+            Assert.Contains("Background", highlightedProperties);
+            Assert.Contains("BorderBrush", highlightedProperties);
+            Assert.Contains("FontWeight", highlightedProperties);
+        }
+
+        foreach (var modeName in new[] { "Read mode", "Edit mode", "Split mode" })
+        {
+            Assert.Contains(document.Descendants(), element =>
+                element.Name.LocalName == "Button" &&
+                element.Attributes().Any(attribute =>
+                    attribute.Name.LocalName == "AutomationProperties.Name" &&
+                    attribute.Value == modeName));
+        }
+    }
+
+    [Fact]
     public void CollectionCountBindings_AreExplicitlyOneWay()
     {
         var projectDirectory = GetProjectDirectory();

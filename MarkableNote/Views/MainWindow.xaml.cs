@@ -6,6 +6,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Threading;
 using OpenFileDialog = Microsoft.Win32.OpenFileDialog;
 using SaveFileDialog = Microsoft.Win32.SaveFileDialog;
 
@@ -30,6 +31,7 @@ public partial class MainWindow : Window
             return;
 
         vm.PropertyChanged += MainViewModel_OnPropertyChanged;
+        vm.Editor.PropertyChanged += Editor_OnPropertyChanged;
         vm.Settings.PropertyChanged += Settings_OnPropertyChanged;
         ThemeManager.Apply(vm.Settings.Theme);
         ApplyPaneLayout(vm);
@@ -44,6 +46,7 @@ public partial class MainWindow : Window
             return;
 
         vm.PropertyChanged -= MainViewModel_OnPropertyChanged;
+        vm.Editor.PropertyChanged -= Editor_OnPropertyChanged;
         vm.Settings.PropertyChanged -= Settings_OnPropertyChanged;
     }
 
@@ -67,6 +70,29 @@ public partial class MainWindow : Window
         {
             ThemeManager.Apply(vm.Settings.Theme);
         }
+    }
+
+    private async void Editor_OnPropertyChanged(
+        object? sender,
+        PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(EditorViewModel.LayoutMode) ||
+            sender is not EditorViewModel editor ||
+            !editor.ShowsEditor)
+        {
+            return;
+        }
+
+        // ColumnDefinition bindings are applied during the next layout pass.
+        // Monaco was initialized while its Read-mode column had zero width, so
+        // explicitly lay it out after the editor column becomes visible.
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+
+        if (!editor.ShowsEditor)
+            return;
+
+        await EditorControl.LayoutEditorAsync();
+        await EditorControl.FocusEditorAsync();
     }
 
     private void ApplyPaneLayout(MainViewModel vm)

@@ -186,6 +186,7 @@ public partial class MonacoEditorControl : UserControl
     {
         SetCurrentValue(IsEditorReadyProperty, false);
         InitializationErrorPanel.Visibility = Visibility.Collapsed;
+        EditorWebView.Visibility = Visibility.Visible;
 
         try
         {
@@ -282,6 +283,7 @@ public partial class MonacoEditorControl : UserControl
 
     private void ShowInitializationError(string message)
     {
+        EditorWebView.Visibility = Visibility.Collapsed;
         InitializationErrorText.Text = message;
         InitializationErrorPanel.Visibility = Visibility.Visible;
     }
@@ -345,6 +347,7 @@ public partial class MonacoEditorControl : UserControl
         await SetReadOnlyAsync(IsReadOnly);
         await SetFontSizeAsync(EditorFontSize);
         await SetContentAsync(Text);
+        await LayoutEditorAsync();
         await FocusEditorAsync();
     }
 
@@ -479,6 +482,14 @@ public partial class MonacoEditorControl : UserControl
             return;
 
         await EditorWebView.ExecuteScriptAsync("window.focusEditor();");
+    }
+
+    public async Task LayoutEditorAsync()
+    {
+        if (EditorWebView.CoreWebView2 is null || !IsEditorReady)
+            return;
+
+        await EditorWebView.ExecuteScriptAsync("window.layoutEditor();");
     }
 
     public async Task InsertTextAsync(string text)

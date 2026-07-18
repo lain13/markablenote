@@ -1,6 +1,9 @@
 using MarkableNote.Core.Models;
 using MarkableNote.ViewModels;
+using MarkableNote.Services;
+using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 
 namespace MarkableNote.Views;
@@ -12,12 +15,112 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
         PreviewKeyDown += OnPreviewKeyDown;
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        SearchBox.Focus();
+        if (DataContext is not MainViewModel vm)
+            return;
+
+        vm.PropertyChanged += MainViewModel_OnPropertyChanged;
+        vm.Settings.PropertyChanged += Settings_OnPropertyChanged;
+        ThemeManager.Apply(vm.Settings.Theme);
+        ApplyPaneLayout(vm);
+
+        if (vm.HasOpenWorkspace)
+            SearchBox.Focus();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm)
+            return;
+
+        vm.PropertyChanged -= MainViewModel_OnPropertyChanged;
+        vm.Settings.PropertyChanged -= Settings_OnPropertyChanged;
+    }
+
+    private void MainViewModel_OnPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (sender is not MainViewModel vm)
+            return;
+
+        if (e.PropertyName is nameof(MainViewModel.IsNavigationPaneVisible) or
+            nameof(MainViewModel.IsNoteListPaneVisible))
+        {
+            ApplyPaneLayout(vm);
+        }
+    }
+
+    private void Settings_OnPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SettingsViewModel.Theme) &&
+            DataContext is MainViewModel vm)
+        {
+            ThemeManager.Apply(vm.Settings.Theme);
+        }
+    }
+
+    private void ApplyPaneLayout(MainViewModel vm)
+    {
+        if (!vm.IsNavigationPaneVisible && NavigationColumn.ActualWidth > 0)
+            vm.Settings.SidebarWidth = NavigationColumn.ActualWidth;
+
+        if (!vm.IsNoteListPaneVisible && NoteListColumn.ActualWidth > 0)
+            vm.Settings.NoteListWidth = NoteListColumn.ActualWidth;
+
+        NavigationColumn.Width = vm.IsNavigationPaneVisible
+            ? new GridLength(Math.Max(160, vm.Settings.SidebarWidth))
+            : new GridLength(0);
+        NavigationSplitterColumn.Width = vm.IsNavigationPaneVisible
+            ? new GridLength(5)
+            : new GridLength(0);
+
+        NoteListColumn.Width = vm.IsNoteListPaneVisible
+            ? new GridLength(Math.Max(220, vm.Settings.NoteListWidth))
+            : new GridLength(0);
+        NoteListSplitterColumn.Width = vm.IsNoteListPaneVisible
+            ? new GridLength(5)
+            : new GridLength(0);
+    }
+
+    private void PaneSplitter_OnDragCompleted(object sender, DragCompletedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm)
+            return;
+
+        if (NavigationColumn.ActualWidth > 0)
+            vm.Settings.SidebarWidth = NavigationColumn.ActualWidth;
+
+        if (NoteListColumn.ActualWidth > 0)
+            vm.Settings.NoteListWidth = NoteListColumn.ActualWidth;
+    }
+
+    private void ResetPanels_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm)
+            return;
+
+        vm.Settings.SidebarWidth = 220;
+        vm.Settings.NoteListWidth = 340;
+        vm.IsNavigationPaneVisible = true;
+        vm.IsNoteListPaneVisible = true;
+        ApplyPaneLayout(vm);
+    }
+
+    private void Exit_OnClick(object sender, RoutedEventArgs e) =>
+        Application.Current.Shutdown();
+
+    private void About_OnClick(object sender, RoutedEventArgs e)
+    {
+        MessageBox.Show(
+            this,
+            "MarkableNote\n\nA local, Markdown-based notes application for Windows.",
+            "About MarkableNote",
+            MessageBoxButton.OK,
+            MessageBoxImage.Information);
     }
 
     private async void OnPreviewKeyDown(object sender, KeyEventArgs e)
@@ -91,6 +194,16 @@ public partial class MainWindow : Window
 
                 case Key.P:
                     vm.TogglePreview();
+                    e.Handled = true;
+                    break;
+
+                case Key.E:
+                    vm.ToggleEditMode();
+                    e.Handled = true;
+                    break;
+
+                case Key.B:
+                    vm.ToggleNavigationPane();
                     e.Handled = true;
                     break;
             }

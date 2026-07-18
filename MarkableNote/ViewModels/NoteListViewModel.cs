@@ -32,6 +32,10 @@ public sealed partial class NoteListViewModel : ObservableObject
 
     public IReadOnlyList<Note> AllNotes => _allNotes;
 
+    public bool HasAnyNotes => _allNotes.Count > 0;
+
+    public bool HasVisibleNotes => Notes.Count > 0;
+
     partial void OnSearchQueryChanged(string value)
     {
         ApplyCurrentFilter();
@@ -41,6 +45,8 @@ public sealed partial class NoteListViewModel : ObservableObject
     {
         _allNotes.Clear();
         _allNotes.AddRange(notes);
+
+        OnPropertyChanged(nameof(HasAnyNotes));
 
         ApplyCurrentFilter(preferredFilePath);
     }
@@ -64,6 +70,7 @@ public sealed partial class NoteListViewModel : ObservableObject
     public void RemoveNote(Note note, string? preferredFilePath = null)
     {
         _allNotes.Remove(note);
+        OnPropertyChanged(nameof(HasAnyNotes));
         ApplyCurrentFilter(preferredFilePath);
     }
 
@@ -77,6 +84,8 @@ public sealed partial class NoteListViewModel : ObservableObject
         else
             _allNotes.Add(note);
 
+        OnPropertyChanged(nameof(HasAnyNotes));
+
         ApplyCurrentFilter(selectNote ? note.FilePath : SelectedNote?.FilePath);
     }
 
@@ -87,6 +96,8 @@ public sealed partial class NoteListViewModel : ObservableObject
 
         if (existing is not null)
             _allNotes.Remove(existing);
+
+        OnPropertyChanged(nameof(HasAnyNotes));
 
         ApplyCurrentFilter();
     }
@@ -113,6 +124,12 @@ public sealed partial class NoteListViewModel : ObservableObject
             {
                 candidates = candidates.Where(n => n.IsFavorited);
             }
+            else if (_activeTag.FullPath.Equals(
+                         TagTreeViewModel.UntaggedPath,
+                         StringComparison.OrdinalIgnoreCase))
+            {
+                candidates = candidates.Where(n => n.Tags.Count == 0);
+            }
         }
 
         var filtered = string.IsNullOrWhiteSpace(SearchQuery)
@@ -135,6 +152,8 @@ public sealed partial class NoteListViewModel : ObservableObject
 
         foreach (var note in notes)
             Notes.Add(note);
+
+        OnPropertyChanged(nameof(HasVisibleNotes));
 
         if (!string.IsNullOrWhiteSpace(preferredFilePath))
         {

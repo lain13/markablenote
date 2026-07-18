@@ -29,6 +29,8 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _title = "MarkableNote";
     [ObservableProperty] private bool _isLoading;
     [ObservableProperty] private bool _hasOpenWorkspace;
+    [ObservableProperty] private bool _isNavigationPaneVisible = true;
+    [ObservableProperty] private bool _isNoteListPaneVisible = true;
 
     public bool IsWelcomeVisible => !HasOpenWorkspace && !IsLoading;
 
@@ -38,6 +40,11 @@ public sealed partial class MainViewModel : ObservableObject
         WorkspaceLayout.Legacy => "Legacy folder",
         _ => "No data directory"
     };
+
+    public string ThemeActionLabel =>
+        Settings.Theme.Equals("light", StringComparison.OrdinalIgnoreCase)
+            ? "Use Dark Theme"
+            : "Use Light Theme";
 
     public MainViewModel(
         EditorViewModel editorViewModel,
@@ -493,6 +500,38 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
+    public void ToggleEditMode()
+    {
+        if (Editor.CurrentNote is null)
+        {
+            Editor.SetStatus("Select a note before entering edit mode");
+            return;
+        }
+
+        Editor.IsEditing = !Editor.IsEditing;
+    }
+
+    [RelayCommand]
+    public void ToggleNavigationPane() =>
+        IsNavigationPaneVisible = !IsNavigationPaneVisible;
+
+    [RelayCommand]
+    public void ToggleNoteListPane() =>
+        IsNoteListPaneVisible = !IsNoteListPaneVisible;
+
+    [RelayCommand]
+    public void ToggleTheme()
+    {
+        Settings.Theme = Settings.Theme.Equals(
+            "light",
+            StringComparison.OrdinalIgnoreCase)
+            ? "dark"
+            : "light";
+        Editor.EditorTheme = Settings.Theme == "light" ? "vs" : "vs-dark";
+        OnPropertyChanged(nameof(ThemeActionLabel));
+    }
+
+    [RelayCommand]
     public async Task CreateNewNoteAsync()
     {
         if (_workspace is null || !Directory.Exists(_workspace.NotesPath))
@@ -603,7 +642,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         if (!Editor.CanSaveCurrentNote)
         {
-            Editor.SetStatus($"Sample notes cannot be {action}");
+            Editor.SetStatus($"The current note cannot be {action}");
             return null;
         }
 
@@ -1125,6 +1164,12 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (e.PropertyName == nameof(SettingsViewModel.ShowPreview))
             Editor.IsPreviewVisible = Settings.ShowPreview;
+
+        if (e.PropertyName == nameof(SettingsViewModel.Theme))
+        {
+            Editor.EditorTheme = Settings.Theme == "light" ? "vs" : "vs-dark";
+            OnPropertyChanged(nameof(ThemeActionLabel));
+        }
     }
 
     private void OnEditorPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -1291,6 +1336,30 @@ public sealed partial class MainViewModel : ObservableObject
                 Title = "Toggle Preview",
                 Description = "Show or hide Markdown preview",
                 Command = TogglePreviewCommand
+            },
+            new CommandPaletteItemViewModel
+            {
+                Title = "Toggle Read/Edit Mode",
+                Description = "Switch between rendered reading and Markdown editing",
+                Command = ToggleEditModeCommand
+            },
+            new CommandPaletteItemViewModel
+            {
+                Title = "Toggle Navigation Pane",
+                Description = "Show or hide the navigation pane",
+                Command = ToggleNavigationPaneCommand
+            },
+            new CommandPaletteItemViewModel
+            {
+                Title = "Toggle Note List",
+                Description = "Show or hide the note list pane",
+                Command = ToggleNoteListPaneCommand
+            },
+            new CommandPaletteItemViewModel
+            {
+                Title = "Toggle Theme",
+                Description = "Switch between light and dark themes",
+                Command = ToggleThemeCommand
             },
             new CommandPaletteItemViewModel
             {

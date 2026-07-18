@@ -5,475 +5,483 @@
         xmlns:converters="clr-namespace:MarkableNote.Converters"
         xmlns:models="clr-namespace:MarkableNote.Core.Models;assembly=MarkableNote.Core"
         Title="{Binding Title}"
-        Width="1380"
-        Height="840"
-        MinWidth="1040"
-        MinHeight="680"
+        Width="1440"
+        Height="900"
+        MinWidth="960"
+        MinHeight="600"
         WindowStartupLocation="CenterScreen">
 
     <Window.Resources>
         <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+        <converters:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibilityConverter" />
 
         <HierarchicalDataTemplate DataType="{x:Type models:Tag}"
                                   ItemsSource="{Binding Children}">
-            <StackPanel Orientation="Horizontal">
-                <TextBlock Text="{Binding Name}" />
-                <TextBlock Text="  " />
-                <TextBlock Text="{Binding NoteCount}"
-                           Opacity="0.55" />
-            </StackPanel>
+            <DockPanel LastChildFill="True">
+                <TextBlock DockPanel.Dock="Right"
+                           Text="{Binding NoteCount}"
+                           Foreground="{DynamicResource Brush.TextMuted}"
+                           Margin="10,0,4,0" />
+                <TextBlock DockPanel.Dock="Left"
+                           Text="&#xE8EC;"
+                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                           FontSize="13"
+                           Foreground="{DynamicResource Brush.TextMuted}"
+                           Margin="2,1,8,0" />
+                <TextBlock Text="{Binding Name}"
+                           Foreground="#DCE3E6"
+                           TextTrimming="CharacterEllipsis" />
+            </DockPanel>
         </HierarchicalDataTemplate>
     </Window.Resources>
 
-    <Grid>
-        <!-- Main content -->
-        <DockPanel Background="{StaticResource Brush.Background}">
+    <Grid Background="{DynamicResource Brush.Window}">
+        <DockPanel>
+            <Menu DockPanel.Dock="Top" Height="28">
+                <MenuItem Header="File">
+                    <MenuItem Header="New Note" Command="{Binding CreateNewNoteCommand}" InputGestureText="Ctrl+N" />
+                    <MenuItem Header="Open Data Directory…" Command="{Binding ChooseVaultCommand}" InputGestureText="Ctrl+O" />
+                    <Separator />
+                    <MenuItem Header="Save" Command="{Binding SaveCurrentNoteCommand}" InputGestureText="Ctrl+S" />
+                    <MenuItem Header="Rename…" Command="{Binding RenameCurrentNoteCommand}" InputGestureText="F2" />
+                    <MenuItem Header="Move to Recycle Bin" Command="{Binding DeleteCurrentNoteCommand}" InputGestureText="Delete" />
+                    <Separator />
+                    <MenuItem Header="Exit" Click="Exit_OnClick" />
+                </MenuItem>
+                <MenuItem Header="Edit">
+                    <MenuItem Header="Edit Tags…" Command="{Binding EditTagsCommand}" />
+                    <MenuItem Header="Duplicate Note" Command="{Binding DuplicateNoteCommand}" />
+                    <Separator />
+                    <MenuItem Header="Command Palette…" Command="{Binding OpenCommandPaletteCommand}" InputGestureText="Ctrl+Shift+P" />
+                </MenuItem>
+                <MenuItem Header="View">
+                    <MenuItem Header="Navigation Pane" Command="{Binding ToggleNavigationPaneCommand}" IsCheckable="True" IsChecked="{Binding IsNavigationPaneVisible, Mode=OneWay}" />
+                    <MenuItem Header="Note List" Command="{Binding ToggleNoteListPaneCommand}" IsCheckable="True" IsChecked="{Binding IsNoteListPaneVisible, Mode=OneWay}" />
+                    <Separator />
+                    <MenuItem Header="Toggle Read / Edit" Command="{Binding ToggleEditModeCommand}" InputGestureText="Ctrl+E" />
+                    <MenuItem Header="{Binding ThemeActionLabel}" Command="{Binding ToggleThemeCommand}" />
+                </MenuItem>
+                <MenuItem Header="Window">
+                    <MenuItem Header="Reset Panels" Click="ResetPanels_OnClick" />
+                </MenuItem>
+                <MenuItem Header="Help">
+                    <MenuItem Header="About MarkableNote" Click="About_OnClick" />
+                </MenuItem>
+            </Menu>
 
             <Border DockPanel.Dock="Top"
                     Height="44"
-                    Background="{StaticResource Brush.Panel}"
-                    BorderBrush="{StaticResource Brush.Border}"
+                    Background="{DynamicResource Brush.Toolbar}"
+                    BorderBrush="{DynamicResource Brush.Border}"
                     BorderThickness="0,0,0,1">
                 <DockPanel LastChildFill="True">
-                    <TextBlock Text="MarkableNote"
-                               Foreground="{StaticResource Brush.TextPrimary}"
-                               FontSize="16"
-                               FontWeight="SemiBold"
-                               VerticalAlignment="Center"
-                               Margin="16,0,24,0" />
-
-                    <StackPanel Orientation="Horizontal"
-                                VerticalAlignment="Center">
-                        <TextBlock Text="Theme:"
-                                   Foreground="{StaticResource Brush.TextSecondary}"
-                                   VerticalAlignment="Center"
-                                   Margin="0,0,6,0" />
-
-                        <ComboBox Width="100"
-                                  SelectedValue="{Binding Editor.EditorTheme, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                  SelectedValuePath="Content">
-                            <ComboBoxItem Content="vs-dark" />
-                            <ComboBoxItem Content="vs" />
-                            <ComboBoxItem Content="hc-black" />
-                        </ComboBox>
-
-                        <CheckBox Content="Read only"
-                                  Foreground="{StaticResource Brush.TextSecondary}"
-                                  IsChecked="{Binding Editor.IsReadOnly, Mode=TwoWay}"
-                                  VerticalAlignment="Center"
-                                  Margin="16,0,0,0" />
-
-                        <CheckBox Content="Preview"
-                                  Foreground="{StaticResource Brush.TextSecondary}"
-                                  IsChecked="{Binding Editor.IsPreviewVisible, Mode=TwoWay}"
-                                  VerticalAlignment="Center"
-                                  Margin="16,0,0,0" />
-
-                        <Button Content="New"
-                                Command="{Binding CreateNewNoteCommand}"
-                                Margin="16,0,0,0" />
-
-                        <Button Content="Open Data"
-                                Command="{Binding ChooseVaultCommand}"
-                                Margin="8,0,0,0" />
-
-                        <Button Content="Save"
-                                Command="{Binding SaveCurrentNoteCommand}"
-                                Margin="8,0,0,0" />
-
-                        <Button Content="Rename"
-                                Command="{Binding RenameCurrentNoteCommand}"
-                                Margin="8,0,0,0" />
-
-                        <Button Content="Delete"
-                                Command="{Binding DeleteCurrentNoteCommand}"
-                                ToolTip="Move the current note to the Windows Recycle Bin"
-                                AutomationProperties.Name="Move note to Windows Recycle Bin"
-                                Margin="8,0,0,0" />
-
-                        <Button Content="Commands"
+                    <StackPanel DockPanel.Dock="Right"
+                                Orientation="Horizontal"
+                                VerticalAlignment="Center"
+                                Margin="0,0,8,0">
+                        <Button Style="{StaticResource IconButton}"
+                                Content="&#xE790;"
                                 Command="{Binding OpenCommandPaletteCommand}"
-                                Margin="8,0,0,0" />
+                                ToolTip="Command palette (Ctrl+Shift+P)"
+                                AutomationProperties.Name="Open command palette" />
+                        <Button Style="{StaticResource IconButton}"
+                                Content="&#xE713;"
+                                Command="{Binding ToggleThemeCommand}"
+                                ToolTip="{Binding ThemeActionLabel}"
+                                AutomationProperties.Name="Toggle color theme" />
+                    </StackPanel>
+
+                    <StackPanel DockPanel.Dock="Left"
+                                Orientation="Horizontal"
+                                VerticalAlignment="Center"
+                                Margin="12,0,18,0">
+                        <Border Width="23" Height="23"
+                                Background="{DynamicResource Brush.Accent}"
+                                CornerRadius="4">
+                            <TextBlock Text="M"
+                                       Foreground="White"
+                                       FontWeight="Bold"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="MarkableNote"
+                                   Foreground="{DynamicResource Brush.TextPrimary}"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center"
+                                   Margin="8,0,0,0" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Style="{StaticResource IconButton}"
+                                Content="&#xE710;"
+                                Command="{Binding CreateNewNoteCommand}"
+                                ToolTip="New note (Ctrl+N)"
+                                AutomationProperties.Name="Create new note" />
+                        <Button Style="{StaticResource IconButton}"
+                                Content="&#xE8E5;"
+                                Command="{Binding ChooseVaultCommand}"
+                                ToolTip="Open data directory (Ctrl+O)"
+                                AutomationProperties.Name="Open data directory" />
                     </StackPanel>
                 </DockPanel>
             </Border>
 
-            <StatusBar DockPanel.Dock="Bottom"
-                       Background="{StaticResource Brush.Accent}"
-                       Foreground="White">
-                <StatusBarItem>
-                    <TextBlock>
-                        <Run Text="Editor Ready: " />
-                        <Run Text="{Binding Editor.IsEditorReady}" />
-                    </TextBlock>
-                </StatusBarItem>
-
-                <Separator />
-
-                <StatusBarItem>
-                    <TextBlock>
-                        <Run Text="Preview Ready: " />
-                        <Run Text="{Binding Editor.IsPreviewReady}" />
-                    </TextBlock>
-                </StatusBarItem>
-
-                <Separator />
-
-                <StatusBarItem>
-                    <TextBlock>
-                        <Run Text="Dirty: " />
-                        <Run Text="{Binding Editor.IsDirty}" />
-                    </TextBlock>
-                </StatusBarItem>
-
-                <Separator />
-
-                <StatusBarItem>
-                    <TextBlock>
-                        <Run Text="Line " />
-                        <Run Text="{Binding Editor.CursorLine}" />
-                        <Run Text=", Column " />
-                        <Run Text="{Binding Editor.CursorColumn}" />
-                    </TextBlock>
-                </StatusBarItem>
-
-                <Separator />
-
-                <StatusBarItem>
-                    <TextBlock Text="{Binding Editor.CurrentNote.FileName}" />
-                </StatusBarItem>
-
-                <Separator />
-
-                <StatusBarItem>
-                    <TextBlock Text="{Binding Editor.StatusMessage}" />
-                </StatusBarItem>
-
-                <Separator />
-
-                <StatusBarItem>
-                    <TextBlock>
-                        <Run Text="Autosave: " />
-                        <Run Text="{Binding Editor.IsAutosaveEnabled}" />
-                    </TextBlock>
-                </StatusBarItem>
-
-                <Separator />
-
-                <StatusBarItem>
-                    <TextBlock>
-                        <Run Text="Conflict: " />
-                        <Run Text="{Binding Editor.HasExternalConflict}" />
-                    </TextBlock>
-                </StatusBarItem>
-            </StatusBar>
+            <Border DockPanel.Dock="Bottom"
+                    Height="24"
+                    Background="{DynamicResource Brush.Toolbar}"
+                    BorderBrush="{DynamicResource Brush.Border}"
+                    BorderThickness="0,1,0,0">
+                <DockPanel Margin="8,0">
+                    <TextBlock DockPanel.Dock="Right"
+                               Text="{Binding WorkspaceLayoutLabel}"
+                               Foreground="{DynamicResource Brush.TextMuted}"
+                               FontSize="11"
+                               VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Editor.StatusMessage}"
+                               Foreground="{DynamicResource Brush.TextMuted}"
+                               FontSize="11"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+            </Border>
 
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="220" MinWidth="160" />
-                    <ColumnDefinition Width="5" />
-                    <ColumnDefinition Width="320" MinWidth="220" />
-                    <ColumnDefinition Width="5" />
-                    <ColumnDefinition Width="*" MinWidth="440" />
+                    <ColumnDefinition x:Name="NavigationColumn" Width="220" MinWidth="0" />
+                    <ColumnDefinition x:Name="NavigationSplitterColumn" Width="5" />
+                    <ColumnDefinition x:Name="NoteListColumn" Width="340" MinWidth="0" />
+                    <ColumnDefinition x:Name="NoteListSplitterColumn" Width="5" />
+                    <ColumnDefinition Width="*" MinWidth="360" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Left panel: real tag tree -->
+                <!-- Navigation -->
                 <Border Grid.Column="0"
-                        Background="{StaticResource Brush.Panel}"
-                        BorderBrush="{StaticResource Brush.Border}"
-                        BorderThickness="0,0,1,0">
+                        Background="{DynamicResource Brush.Sidebar}"
+                        BorderBrush="{DynamicResource Brush.Border}"
+                        BorderThickness="0,0,1,0"
+                        Visibility="{Binding IsNavigationPaneVisible, Converter={StaticResource BoolToVisibilityConverter}}">
                     <DockPanel>
-                        <TextBlock DockPanel.Dock="Top"
-                                   Text="Navigation"
-                                   Foreground="{StaticResource Brush.TextPrimary}"
-                                   FontWeight="SemiBold"
-                                   Margin="12,12,12,8" />
-
+                        <Border DockPanel.Dock="Top" Padding="14,16,12,10">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right"
+                                           Text="{Binding NoteList.AllNotes.Count, Mode=OneWay}"
+                                           Foreground="#AAB5BA"
+                                           VerticalAlignment="Center" />
+                                <TextBlock Text="Navigation"
+                                           Foreground="White"
+                                           FontWeight="SemiBold"
+                                           FontSize="14" />
+                            </DockPanel>
+                        </Border>
                         <TreeView ItemsSource="{Binding TagTree.RootTags}"
                                   SelectedItemChanged="TagTree_OnSelectedItemChanged"
-                                  Background="{StaticResource Brush.Panel}"
-                                  Foreground="{StaticResource Brush.TextSecondary}"
-                                  BorderThickness="0"
-                                  Margin="8,0,8,8" />
+                                  Margin="7,0,7,8"
+                                  Padding="0" />
                     </DockPanel>
                 </Border>
 
-                <GridSplitter Grid.Column="1"
+                <GridSplitter x:Name="NavigationSplitter"
+                              Grid.Column="1"
                               Width="5"
                               HorizontalAlignment="Stretch"
-                              Background="{StaticResource Brush.Border}" />
+                              Background="{DynamicResource Brush.Border}"
+                              DragCompleted="PaneSplitter_OnDragCompleted" />
 
-                <!-- Middle panel: filtered note list -->
+                <!-- Search and note list -->
                 <Border Grid.Column="2"
-                        Background="{StaticResource Brush.Background}"
-                        BorderBrush="{StaticResource Brush.Border}"
-                        BorderThickness="0,0,1,0">
+                        Background="{DynamicResource Brush.Panel}"
+                        BorderBrush="{DynamicResource Brush.Border}"
+                        BorderThickness="0,0,1,0"
+                        Visibility="{Binding IsNoteListPaneVisible, Converter={StaticResource BoolToVisibilityConverter}}">
                     <DockPanel>
                         <Border DockPanel.Dock="Top"
                                 Padding="12"
-                                BorderBrush="{StaticResource Brush.Border}"
+                                BorderBrush="{DynamicResource Brush.Border}"
                                 BorderThickness="0,0,0,1">
                             <StackPanel>
-                                <TextBlock Text="Notes"
-                                           Foreground="{StaticResource Brush.TextPrimary}"
-                                           FontWeight="SemiBold"
-                                           Margin="0,0,0,8" />
-
-                                <TextBox x:Name="SearchBox"
-                                         Text="{Binding NoteList.SearchQuery, UpdateSourceTrigger=PropertyChanged}"
-                                         Height="28"
-                                         Padding="6,3"
-                                         TextAlignment="Left" />
-
-                                <TextBlock Foreground="{StaticResource Brush.TextMuted}"
-                                           FontSize="11"
-                                           Margin="0,8,0,0">
-                                    <Run Text="Visible notes: " />
-                                    <Run Text="{Binding NoteList.Notes.Count, Mode=OneWay}" />
-                                </TextBlock>
+                                <Grid>
+                                    <TextBox x:Name="SearchBox"
+                                             Text="{Binding NoteList.SearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                             Height="34"
+                                             Padding="31,6,8,5"
+                                             ToolTip="Search notes (Ctrl+F)"
+                                             AutomationProperties.Name="Search notes" />
+                                    <TextBlock Text="&#xE721;"
+                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                               Foreground="{DynamicResource Brush.TextMuted}"
+                                               IsHitTestVisible="False"
+                                               VerticalAlignment="Center"
+                                               Margin="10,0,0,0" />
+                                </Grid>
+                                <DockPanel Margin="2,9,2,0">
+                                    <TextBlock DockPanel.Dock="Right"
+                                               Text="{Binding NoteList.Notes.Count, Mode=OneWay}"
+                                               Foreground="{DynamicResource Brush.TextMuted}"
+                                               FontSize="11" />
+                                    <TextBlock Text="Notes"
+                                               Foreground="{DynamicResource Brush.TextSecondary}"
+                                               FontSize="11"
+                                               FontWeight="SemiBold" />
+                                </DockPanel>
                             </StackPanel>
                         </Border>
 
-                        <ListBox ItemsSource="{Binding NoteList.Notes}"
-                                 SelectedItem="{Binding NoteList.SelectedNote, Mode=TwoWay}"
-                                 Background="{StaticResource Brush.Background}"
-                                 BorderThickness="0"
-                                 Foreground="{StaticResource Brush.TextSecondary}"
-                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate DataType="{x:Type models:Note}">
-                                    <Border Padding="10"
-                                            BorderBrush="{StaticResource Brush.Border}"
-                                            BorderThickness="0,0,0,1">
-                                        <StackPanel>
-                                            <DockPanel LastChildFill="True">
-                                                <StackPanel DockPanel.Dock="Right"
-                                                            Orientation="Horizontal"
-                                                            Margin="8,0,0,0">
-                                                    <TextBlock Text="★"
-                                                               Foreground="#FFD166"
-                                                               FontSize="13"
-                                                               ToolTip="Favorite"
-                                                               Visibility="{Binding IsFavorited, Converter={StaticResource BoolToVisibilityConverter}}" />
-
-                                                    <Border Background="{StaticResource Brush.Accent}"
-                                                            CornerRadius="3"
-                                                            Padding="4,0"
-                                                            Margin="5,0,0,0"
-                                                            ToolTip="Pinned"
-                                                            Visibility="{Binding IsPinned, Converter={StaticResource BoolToVisibilityConverter}}">
-                                                        <TextBlock Text="PIN"
-                                                                   Foreground="White"
-                                                                   FontSize="9"
-                                                                   FontWeight="SemiBold" />
-                                                    </Border>
-                                                </StackPanel>
-
-                                                <TextBlock Text="{Binding Title}"
-                                                           FontWeight="SemiBold"
-                                                           Foreground="{StaticResource Brush.TextPrimary}"
+                        <Grid>
+                            <ListBox ItemsSource="{Binding NoteList.Notes}"
+                                     SelectedItem="{Binding NoteList.SelectedNote, Mode=TwoWay}"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type models:Note}">
+                                        <Border Padding="14,11"
+                                                BorderBrush="{DynamicResource Brush.Border}"
+                                                BorderThickness="0,0,0,1">
+                                            <StackPanel>
+                                                <DockPanel LastChildFill="True">
+                                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                        <TextBlock Text="&#xE735;"
+                                                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                                   Foreground="#E0A13B"
+                                                                   Visibility="{Binding IsFavorited, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                                   Margin="5,0,0,0" />
+                                                        <TextBlock Text="&#xE718;"
+                                                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                                   Foreground="{DynamicResource Brush.Accent}"
+                                                                   Visibility="{Binding IsPinned, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                                   Margin="6,0,0,0" />
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding Title}"
+                                                               Foreground="{DynamicResource Brush.TextPrimary}"
+                                                               FontSize="14"
+                                                               FontWeight="SemiBold"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                </DockPanel>
+                                                <TextBlock Text="{Binding FileName}"
+                                                           Foreground="{DynamicResource Brush.TextMuted}"
+                                                           FontSize="11"
+                                                           Margin="0,4,0,0"
                                                            TextTrimming="CharacterEllipsis" />
-                                            </DockPanel>
+                                                <ItemsControl ItemsSource="{Binding Tags}" Margin="0,7,0,0">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Border Background="{DynamicResource Brush.TagBackground}"
+                                                                    CornerRadius="3"
+                                                                    Padding="5,2"
+                                                                    Margin="0,0,5,3">
+                                                                <TextBlock Text="{Binding}"
+                                                                           Foreground="{DynamicResource Brush.TextSecondary}"
+                                                                           FontSize="10" />
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
 
-                                            <TextBlock Text="{Binding FileName}"
-                                                       Foreground="{StaticResource Brush.TextMuted}"
-                                                       FontSize="11"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       Margin="0,3,0,0" />
-
-                                            <ItemsControl ItemsSource="{Binding Tags}"
-                                                          Margin="0,6,0,0">
-                                                <ItemsControl.ItemsPanel>
-                                                    <ItemsPanelTemplate>
-                                                        <WrapPanel />
-                                                    </ItemsPanelTemplate>
-                                                </ItemsControl.ItemsPanel>
-
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <Border Background="{StaticResource Brush.TagBackground}"
-                                                                CornerRadius="3"
-                                                                Padding="4,1"
-                                                                Margin="0,0,4,4">
-                                                            <TextBlock Text="{Binding}"
-                                                                       Foreground="{StaticResource Brush.TextSecondary}"
-                                                                       FontSize="11" />
-                                                        </Border>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
+                            <StackPanel Width="230"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        Visibility="{Binding NoteList.HasVisibleNotes, Converter={StaticResource InverseBoolToVisibilityConverter}}">
+                                <TextBlock Text="&#xE8A5;"
+                                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                           FontSize="28"
+                                           Foreground="{DynamicResource Brush.TextMuted}"
+                                           HorizontalAlignment="Center" />
+                                <TextBlock Text="No notes to show"
+                                           Foreground="{DynamicResource Brush.TextSecondary}"
+                                           FontWeight="SemiBold"
+                                           HorizontalAlignment="Center"
+                                           Margin="0,10,0,0" />
+                                <TextBlock Text="Create a note or change the current search and tag filter."
+                                           Foreground="{DynamicResource Brush.TextMuted}"
+                                           TextAlignment="Center"
+                                           TextWrapping="Wrap"
+                                           Margin="0,5,0,0" />
+                            </StackPanel>
+                        </Grid>
                     </DockPanel>
                 </Border>
 
-                <GridSplitter Grid.Column="3"
+                <GridSplitter x:Name="NoteListSplitter"
+                              Grid.Column="3"
                               Width="5"
                               HorizontalAlignment="Stretch"
-                              Background="{StaticResource Brush.Border}" />
+                              Background="{DynamicResource Brush.Border}"
+                              DragCompleted="PaneSplitter_OnDragCompleted" />
 
-                <!-- Right panel: editor + markdown preview -->
-                <Border Grid.Column="4"
-                        Background="{StaticResource Brush.Background}">
+                <!-- Reader/editor surface -->
+                <Border Grid.Column="4" Background="{DynamicResource Brush.Background}">
                     <DockPanel>
                         <Border DockPanel.Dock="Top"
                                 Height="48"
-                                Padding="12,0"
-                                Background="{StaticResource Brush.Panel}"
-                                BorderBrush="{StaticResource Brush.Border}"
+                                Padding="14,0,8,0"
+                                Background="{DynamicResource Brush.Toolbar}"
+                                BorderBrush="{DynamicResource Brush.Border}"
                                 BorderThickness="0,0,0,1">
                             <DockPanel>
                                 <StackPanel DockPanel.Dock="Right"
                                             Orientation="Horizontal"
                                             VerticalAlignment="Center">
-                                    <Button Content="{Binding FavoriteActionLabel}"
+                                    <Button Style="{StaticResource IconButton}"
+                                            Content="&#xE70F;"
+                                            Command="{Binding ToggleEditModeCommand}"
+                                            IsEnabled="{Binding Editor.HasCurrentNote}"
+                                            ToolTip="Toggle read / edit mode (Ctrl+E)"
+                                            AutomationProperties.Name="Toggle read or edit mode" />
+                                    <Button Style="{StaticResource IconButton}"
+                                            Content="&#xE735;"
                                             Command="{Binding ToggleFavoriteCommand}"
-                                            Padding="7,3"
-                                            Margin="4,0,0,0"
-                                            ToolTip="Toggle favorite for the current note"
+                                            IsEnabled="{Binding Editor.HasCurrentNote}"
+                                            ToolTip="Toggle favorite"
                                             AutomationProperties.Name="Toggle favorite" />
-
-                                    <Button Content="{Binding PinActionLabel}"
+                                    <Button Style="{StaticResource IconButton}"
+                                            Content="&#xE718;"
                                             Command="{Binding TogglePinCommand}"
-                                            Padding="7,3"
-                                            Margin="4,0,0,0"
-                                            ToolTip="Toggle pinned state for the current note"
+                                            IsEnabled="{Binding Editor.HasCurrentNote}"
+                                            ToolTip="Toggle pin"
                                             AutomationProperties.Name="Toggle pin" />
-
-                                    <Button Content="Tags"
+                                    <Button Style="{StaticResource IconButton}"
+                                            Content="&#xE8EC;"
                                             Command="{Binding EditTagsCommand}"
-                                            Padding="7,3"
-                                            Margin="4,0,0,0"
-                                            ToolTip="Edit tags for the current note"
+                                            IsEnabled="{Binding Editor.HasCurrentNote}"
+                                            ToolTip="Edit tags"
                                             AutomationProperties.Name="Edit tags" />
-
-                                    <Button Content="Copy"
-                                            Command="{Binding DuplicateNoteCommand}"
-                                            Padding="7,3"
-                                            Margin="4,0,8,0"
-                                            ToolTip="Duplicate the current note"
-                                            AutomationProperties.Name="Duplicate note" />
-
-                                    <TextBlock Text="Markdown preview"
-                                               Foreground="{StaticResource Brush.TextMuted}"
-                                               VerticalAlignment="Center"
-                                               Margin="4,0,0,0" />
+                                    <Button Style="{StaticResource IconButton}"
+                                            Content="&#xE8C8;"
+                                            Command="{Binding DeleteCurrentNoteCommand}"
+                                            IsEnabled="{Binding Editor.HasCurrentNote}"
+                                            ToolTip="Move to Recycle Bin"
+                                            AutomationProperties.Name="Move note to Recycle Bin" />
                                 </StackPanel>
 
                                 <TextBlock Text="{Binding Editor.CurrentNote.Title}"
-                                           Foreground="{StaticResource Brush.TextPrimary}"
+                                           Foreground="{DynamicResource Brush.TextPrimary}"
+                                           FontSize="16"
                                            FontWeight="SemiBold"
-                                           FontSize="15"
                                            VerticalAlignment="Center"
                                            TextTrimming="CharacterEllipsis" />
                             </DockPanel>
                         </Border>
 
                         <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" MinWidth="260" />
-                                <ColumnDefinition Width="5" />
-                                <ColumnDefinition Width="*" MinWidth="260" />
-                            </Grid.ColumnDefinitions>
+                            <controls:MarkdownPreviewControl Html="{Binding Editor.PreviewHtml, Mode=OneWay}"
+                                                             PreviewTheme="{Binding Editor.PreviewTheme, Mode=OneWay}"
+                                                             IsPreviewReady="{Binding Editor.IsPreviewReady, Mode=TwoWay}"
+                                                             Visibility="{Binding Editor.IsReading, Converter={StaticResource BoolToVisibilityConverter}}" />
 
-                            <controls:MonacoEditorControl Grid.Column="0"
-                                                          Text="{Binding Editor.CurrentContent, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            <controls:MonacoEditorControl Text="{Binding Editor.CurrentContent, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                           EditorTheme="{Binding Editor.EditorTheme, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                           IsReadOnly="{Binding Editor.IsReadOnly, Mode=TwoWay}"
                                                           IsEditorReady="{Binding Editor.IsEditorReady, Mode=TwoWay}"
                                                           CursorLine="{Binding Editor.CursorLine, Mode=TwoWay}"
-                                                          CursorColumn="{Binding Editor.CursorColumn, Mode=TwoWay}" />
+                                                          CursorColumn="{Binding Editor.CursorColumn, Mode=TwoWay}"
+                                                          Visibility="{Binding Editor.IsEditing, Converter={StaticResource BoolToVisibilityConverter}}" />
 
-                            <GridSplitter Grid.Column="1"
-                                          Width="5"
-                                          HorizontalAlignment="Stretch"
-                                          Background="{StaticResource Brush.Border}"
-                                          Visibility="{Binding Editor.IsPreviewVisible, Converter={StaticResource BoolToVisibilityConverter}}" />
-
-                            <Border Grid.Column="2"
-                                    BorderBrush="{StaticResource Brush.Border}"
-                                    BorderThickness="1,0,0,0"
-                                    Visibility="{Binding Editor.IsPreviewVisible, Converter={StaticResource BoolToVisibilityConverter}}">
-                                <controls:MarkdownPreviewControl Html="{Binding Editor.PreviewHtml, Mode=OneWay}"
-                                                                 PreviewTheme="{Binding Editor.PreviewTheme, Mode=OneWay}"
-                                                                 IsPreviewReady="{Binding Editor.IsPreviewReady, Mode=TwoWay}" />
-                            </Border>
+                            <StackPanel Width="360"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        Visibility="{Binding Editor.HasCurrentNote, Converter={StaticResource InverseBoolToVisibilityConverter}}">
+                                <TextBlock Text="&#xE70B;"
+                                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                           FontSize="38"
+                                           Foreground="{DynamicResource Brush.TextMuted}"
+                                           HorizontalAlignment="Center" />
+                                <TextBlock Text="Select a note"
+                                           Foreground="{DynamicResource Brush.TextPrimary}"
+                                           FontSize="18"
+                                           FontWeight="SemiBold"
+                                           HorizontalAlignment="Center"
+                                           Margin="0,12,0,0" />
+                                <TextBlock Text="Choose a note from the list to read it here."
+                                           Foreground="{DynamicResource Brush.TextMuted}"
+                                           HorizontalAlignment="Center"
+                                           Margin="0,5,0,0" />
+                            </StackPanel>
                         </Grid>
                     </DockPanel>
                 </Border>
             </Grid>
         </DockPanel>
 
-        <!-- First-run and invalid-workspace state. No sample notes are injected. -->
-        <Border Background="{StaticResource Brush.Background}"
+        <!-- First-run state leaves the menu and toolbar visible. -->
+        <Border Margin="0,72,0,24"
+                Background="{DynamicResource Brush.Background}"
                 Visibility="{Binding IsWelcomeVisible, Converter={StaticResource BoolToVisibilityConverter}}">
-            <StackPanel Width="520"
+            <StackPanel Width="540"
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center">
+                <Border Width="54" Height="54"
+                        Background="{DynamicResource Brush.Accent}"
+                        CornerRadius="10">
+                    <TextBlock Text="M" Foreground="White" FontSize="29" FontWeight="Bold"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
                 <TextBlock Text="Welcome to MarkableNote"
-                           Foreground="{StaticResource Brush.TextPrimary}"
+                           Foreground="{DynamicResource Brush.TextPrimary}"
                            FontSize="28"
                            FontWeight="SemiBold"
-                           HorizontalAlignment="Center" />
-                <TextBlock Text="Open an existing Notable data directory, or choose an empty folder to create one. MarkableNote stores notes and attachments as ordinary files on disk."
-                           Foreground="{StaticResource Brush.TextSecondary}"
+                           HorizontalAlignment="Center"
+                           Margin="0,18,0,0" />
+                <TextBlock Text="Open an existing Notable data directory, or choose an empty folder to create one. Your notes and attachments remain ordinary files on disk."
+                           Foreground="{DynamicResource Brush.TextSecondary}"
                            FontSize="14"
                            TextWrapping="Wrap"
                            TextAlignment="Center"
-                           Margin="0,14,0,22" />
-                <Button Content="Open Data Directory"
+                           Margin="0,12,0,22" />
+                <Button Style="{StaticResource AccentButton}"
+                        Content="Open Data Directory"
                         Command="{Binding ChooseVaultCommand}"
                         HorizontalAlignment="Center"
-                        Padding="18,8"
                         AutomationProperties.Name="Open Notable data directory" />
                 <TextBlock Text="{Binding Editor.StatusMessage}"
-                           Foreground="{StaticResource Brush.TextMuted}"
+                           Foreground="{DynamicResource Brush.TextMuted}"
                            TextWrapping="Wrap"
                            TextAlignment="Center"
-                           Margin="0,16,0,0" />
+                           Margin="0,15,0,0" />
             </StackPanel>
         </Border>
 
-        <!-- Command Palette overlay -->
-        <Border Background="#AA000000"
+        <!-- Command palette -->
+        <Border Background="#99000000"
                 Visibility="{Binding CommandPalette.IsOpen, Converter={StaticResource BoolToVisibilityConverter}}">
             <Border Width="640"
-                    MaxHeight="420"
+                    MaxHeight="440"
                     VerticalAlignment="Top"
                     HorizontalAlignment="Center"
-                    Margin="0,80,0,0"
-                    Background="{StaticResource Brush.Panel}"
-                    BorderBrush="{StaticResource Brush.Border}"
+                    Margin="0,84,0,0"
+                    Background="{DynamicResource Brush.Panel}"
+                    BorderBrush="{DynamicResource Brush.Border}"
                     BorderThickness="1"
+                    CornerRadius="5"
                     Padding="12">
                 <DockPanel>
                     <TextBox x:Name="CommandPaletteSearchBox"
                              DockPanel.Dock="Top"
                              Text="{Binding CommandPalette.Query, UpdateSourceTrigger=PropertyChanged}"
-                             Height="34"
-                             FontSize="15"
-                             Padding="8,4"
-                             Margin="0,0,0,8" />
-
+                             Height="36"
+                             FontSize="14"
+                             Margin="0,0,0,8"
+                             AutomationProperties.Name="Search commands" />
                     <ListBox x:Name="CommandPaletteListBox"
                              ItemsSource="{Binding CommandPalette.VisibleCommands}"
                              SelectedItem="{Binding CommandPalette.SelectedCommand, Mode=TwoWay}"
-                             MaxHeight="340"
-                             Background="{StaticResource Brush.Panel}"
-                             BorderThickness="0">
+                             MaxHeight="350">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <Border Padding="8">
+                                <Border Padding="10,8">
                                     <StackPanel>
                                         <TextBlock Text="{Binding Title}"
-                                                   FontWeight="SemiBold"
-                                                   Foreground="{StaticResource Brush.TextPrimary}" />
+                                                   Foreground="{DynamicResource Brush.TextPrimary}"
+                                                   FontWeight="SemiBold" />
                                         <TextBlock Text="{Binding Description}"
+                                                   Foreground="{DynamicResource Brush.TextMuted}"
                                                    FontSize="11"
-                                                   Foreground="{StaticResource Brush.TextMuted}"
                                                    Margin="0,2,0,0" />
                                     </StackPanel>
                                 </Border>

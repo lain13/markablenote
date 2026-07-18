@@ -6,15 +6,42 @@ namespace MarkableNote.Tests.Views;
 public sealed class MainWindowXamlTests
 {
     [Fact]
+    public void MainWindow_UsesMenuThreePaneShellAndReaderByDefault()
+    {
+        var filePath = Path.Combine(GetProjectDirectory(), "Views", "MainWindow.xaml");
+        var document = XDocument.Load(filePath);
+        var elements = document.Descendants().ToArray();
+
+        Assert.Contains(elements, element => element.Name.LocalName == "Menu");
+
+        var topLevelHeaders = elements
+            .Where(element => element.Name.LocalName == "Menu")
+            .Elements()
+            .Where(element => element.Name.LocalName == "MenuItem")
+            .Select(element => (string?)element.Attribute("Header") ?? string.Empty)
+            .ToArray();
+        Assert.Equal(["File", "Edit", "View", "Window", "Help"], topLevelHeaders);
+
+        Assert.Contains(elements, element =>
+            element.Name.LocalName == "ColumnDefinition" &&
+            (string?)element.Attribute(XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml")) == "NavigationColumn");
+        Assert.Contains(elements, element =>
+            element.Name.LocalName == "ColumnDefinition" &&
+            (string?)element.Attribute(XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml")) == "NoteListColumn");
+
+        var preview = Assert.Single(
+            elements,
+            element => element.Name.LocalName == "MarkdownPreviewControl");
+        Assert.Contains("Editor.IsReading", (string?)preview.Attribute("Visibility"));
+
+        Assert.DoesNotContain("Editor Ready:", File.ReadAllText(filePath));
+        Assert.DoesNotContain("Preview Ready:", File.ReadAllText(filePath));
+    }
+
+    [Fact]
     public void CollectionCountBindings_AreExplicitlyOneWay()
     {
-        var projectDirectory = Path.GetFullPath(Path.Combine(
-            AppContext.BaseDirectory,
-            "..",
-            "..",
-            "..",
-            "..",
-            "MarkableNote"));
+        var projectDirectory = GetProjectDirectory();
 
         var violations = Directory
             .EnumerateFiles(projectDirectory, "*.xaml", SearchOption.AllDirectories)
@@ -28,6 +55,14 @@ public sealed class MainWindowXamlTests
             "explicitly OneWay:" + Environment.NewLine +
             string.Join(Environment.NewLine, violations));
     }
+
+    private static string GetProjectDirectory() => Path.GetFullPath(Path.Combine(
+        AppContext.BaseDirectory,
+        "..",
+        "..",
+        "..",
+        "..",
+        "MarkableNote"));
 
     private static bool IsBuildOutput(string filePath, string projectDirectory)
     {

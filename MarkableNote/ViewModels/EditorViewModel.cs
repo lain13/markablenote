@@ -19,6 +19,7 @@ public sealed partial class EditorViewModel : ObservableObject
     [ObservableProperty] private string _currentContent = string.Empty;
     [ObservableProperty] private string _previewHtml = string.Empty;
     [ObservableProperty] private bool _isPreviewVisible = true;
+    [ObservableProperty] private bool _isEditing;
     [ObservableProperty] private bool _isPreviewReady;
     [ObservableProperty] private bool _isDirty;
     [ObservableProperty] private int _cursorLine = 1;
@@ -36,6 +37,16 @@ public sealed partial class EditorViewModel : ObservableObject
     public bool CanSaveCurrentNote =>
         CurrentNote is not null &&
         !string.IsNullOrWhiteSpace(CurrentNote.FilePath);
+
+    public bool IsReading => !IsEditing;
+
+    public bool HasCurrentNote => CurrentNote is not null;
+
+    partial void OnCurrentNoteChanged(Note? value) =>
+        OnPropertyChanged(nameof(HasCurrentNote));
+
+    partial void OnIsEditingChanged(bool value) =>
+        OnPropertyChanged(nameof(IsReading));
 
     partial void OnCurrentContentChanged(string value)
     {

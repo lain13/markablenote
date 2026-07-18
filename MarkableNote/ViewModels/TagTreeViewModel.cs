@@ -9,6 +9,7 @@ public sealed partial class TagTreeViewModel : ObservableObject
 {
     public const string AllNotesPath = "All Notes";
     public const string FavoritesPath = "Favorites";
+    public const string UntaggedPath = "Untagged";
     public const string TagsRootPath = "Tags";
 
     private readonly ITagService _tagService;
@@ -48,6 +49,13 @@ public sealed partial class TagTreeViewModel : ObservableObject
 
         RootTags.Add(new Tag
         {
+            FullPath = UntaggedPath,
+            NoteCount = noteList.Count(n => n.Tags.Count == 0),
+            IsNavigationItem = true
+        });
+
+        RootTags.Add(new Tag
+        {
             FullPath = TagsRootPath,
             NoteCount = noteList.Count,
             Children = actualTagRoots,
@@ -79,6 +87,10 @@ public sealed partial class TagTreeViewModel : ObservableObject
     public bool IsFavoritesSelected =>
         SelectedTag?.IsNavigationItem == true &&
         SelectedTag?.FullPath.Equals(FavoritesPath, StringComparison.OrdinalIgnoreCase) == true;
+
+    public bool IsUntaggedSelected =>
+        SelectedTag?.IsNavigationItem == true &&
+        SelectedTag?.FullPath.Equals(UntaggedPath, StringComparison.OrdinalIgnoreCase) == true;
 
     public bool IsTagsRootSelected =>
         SelectedTag?.IsNavigationItem == true &&

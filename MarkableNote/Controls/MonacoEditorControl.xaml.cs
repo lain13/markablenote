@@ -15,8 +15,10 @@ public partial class MonacoEditorControl : UserControl
     };
 
     private bool _isWebViewInitialized;
+    private bool _messageHandlerAttached;
     private bool _isApplyingContentFromHost;
     private bool _isUpdatingTextFromEditor;
+    private CancellationTokenSource? _readyTimeoutCts;
 
     public MonacoEditorControl()
     {
@@ -158,28 +160,112 @@ public partial class MonacoEditorControl : UserControl
 
     private async Task InitializeWebViewAsync()
     {
-        await EditorWebView.EnsureCoreWebView2Async();
+        SetCurrentValue(IsEditorReadyProperty, false);
+        InitializationErrorPanel.Visibility = Visibility.Collapsed;
 
-        EditorWebView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
-
-        var editorPath = Path.Combine(
-            AppContext.BaseDirectory,
-            "Assets",
-            "webview",
-            "editor.html");
-
-        if (!File.Exists(editorPath))
+        try
         {
-            MessageBox.Show(
-                $"Editor host page not found:\n{editorPath}",
-                "MarkableNote",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            var editorPath = Path.Combine(
+                AppContext.BaseDirectory,
+                "Assets",
+                "webview",
+                "editor.html");
+            var monacoLoaderPath = Path.Combine(
+                AppContext.BaseDirectory,
+                "Assets",
+                "monaco",
+                "vs",
+                "loader.js");
 
-            return;
+            if (!File.Exists(editorPath))
+                throw new FileNotFoundException("Editor host page is missing.", editorPath);
+
+            if (!File.Exists(monacoLoaderPath))
+                throw new FileNotFoundException(
+                    "Monaco Editor assets are missing. Run npm run copy:monaco and rebuild.",
+                    monacoLoaderPath);
+
+            await EditorWebView.EnsureCoreWebView2Async();
+
+            if (!_messageHandlerAttached)
+            {
+                EditorWebView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
+                EditorWebView.NavigationCompleted += EditorWebView_OnNavigationCompleted;
+                EditorWebView.CoreWebView2.ProcessFailed += CoreWebView2_OnProcessFailed;
+                _messageHandlerAttached = true;
+            }
+
+            _readyTimeoutCts?.Cancel();
+            _readyTimeoutCts?.Dispose();
+            _readyTimeoutCts = new CancellationTokenSource();
+            _ = WatchForReadyTimeoutAsync(_readyTimeoutCts.Token);
+
+            EditorWebView.Source = new Uri(editorPath);
         }
+        catch (Exception ex)
+        {
+            _isWebViewInitialized = false;
+            ShowInitializationError(DescribeInitializationFailure(ex));
+        }
+    }
 
-        EditorWebView.Source = new Uri(editorPath);
+    private void EditorWebView_OnNavigationCompleted(
+        object? sender,
+        CoreWebView2NavigationCompletedEventArgs e)
+    {
+        if (!e.IsSuccess)
+        {
+            ShowInitializationError(
+                $"The editor page failed to load ({e.WebErrorStatus}).");
+        }
+    }
+
+    private void CoreWebView2_OnProcessFailed(
+        object? sender,
+        CoreWebView2ProcessFailedEventArgs e)
+    {
+        SetCurrentValue(IsEditorReadyProperty, false);
+        _isWebViewInitialized = false;
+        ShowInitializationError($"The WebView2 process stopped ({e.ProcessFailedKind}).");
+    }
+
+    private async Task WatchForReadyTimeoutAsync(CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(12), ct);
+            if (!IsEditorReady)
+            {
+                ShowInitializationError(
+                    "WebView2 loaded, but Monaco did not report that it was ready. " +
+                    "Verify the bundled Monaco assets and retry.");
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // The editor became ready or another initialization attempt started.
+        }
+    }
+
+    private static string DescribeInitializationFailure(Exception ex)
+    {
+        if (ex is FileNotFoundException fileNotFound)
+            return fileNotFound.Message + Environment.NewLine + fileNotFound.FileName;
+
+        return "WebView2 could not be initialized. Ensure the Microsoft Edge " +
+               $"WebView2 Runtime is installed, then retry.{Environment.NewLine}{ex.Message}";
+    }
+
+    private void ShowInitializationError(string message)
+    {
+        InitializationErrorText.Text = message;
+        InitializationErrorPanel.Visibility = Visibility.Visible;
+    }
+
+    private async void RetryInitialization_OnClick(object sender, RoutedEventArgs e)
+    {
+        _isWebViewInitialized = true;
+        await InitializeWebViewAsync();
     }
 
     private void OnWebMessageReceived(
@@ -219,6 +305,8 @@ public partial class MonacoEditorControl : UserControl
 
     private async void HandleEditorReady()
     {
+        _readyTimeoutCts?.Cancel();
+        InitializationErrorPanel.Visibility = Visibility.Collapsed;
         SetCurrentValue(IsEditorReadyProperty, true);
 
         await SetThemeAsync(EditorTheme);

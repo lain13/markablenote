@@ -15,9 +15,11 @@ public sealed partial class MainViewModel : ObservableObject
 {
     private readonly INoteService _noteService;
     private readonly ISettingsService _settingsService;
+    private readonly IWorkspaceService _workspaceService;
     private readonly IUserPromptService _userPromptService;
 
-    private IDisposable? _vaultWatcher;
+    private WorkspaceDescriptor? _workspace;
+    private IDisposable? _workspaceWatcher;
     private CancellationTokenSource? _autosaveCts;
     private readonly ConcurrentDictionary<string, DateTimeOffset> _internalSavePaths =
         new(StringComparer.OrdinalIgnoreCase);
@@ -26,6 +28,16 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty] private string _title = "MarkableNote";
     [ObservableProperty] private bool _isLoading;
+    [ObservableProperty] private bool _hasOpenWorkspace;
+
+    public bool IsWelcomeVisible => !HasOpenWorkspace && !IsLoading;
+
+    public string WorkspaceLayoutLabel => _workspace?.Layout switch
+    {
+        WorkspaceLayout.Notable => "Notable data directory",
+        WorkspaceLayout.Legacy => "Legacy folder",
+        _ => "No data directory"
+    };
 
     public MainViewModel(
         EditorViewModel editorViewModel,
@@ -35,7 +47,8 @@ public sealed partial class MainViewModel : ObservableObject
         CommandPaletteViewModel commandPaletteViewModel,
         INoteService noteService,
         ISettingsService settingsService,
-        IUserPromptService userPromptService)
+        IUserPromptService userPromptService,
+        IWorkspaceService? workspaceService = null)
     {
         Editor = editorViewModel;
         NoteList = noteListViewModel;
@@ -44,6 +57,7 @@ public sealed partial class MainViewModel : ObservableObject
         CommandPalette = commandPaletteViewModel;
         _noteService = noteService;
         _settingsService = settingsService;
+        _workspaceService = workspaceService ?? new WorkspaceService();
         _userPromptService = userPromptService;
 
         NoteList.PropertyChanged += OnNoteListPropertyChanged;
@@ -86,11 +100,11 @@ public sealed partial class MainViewModel : ObservableObject
             if (!string.IsNullOrWhiteSpace(Settings.VaultPath) &&
                 Directory.Exists(Settings.VaultPath))
             {
-                await LoadVaultAsync(Settings.VaultPath, Settings.LastOpenedNoteId);
+                await LoadWorkspaceAsync(Settings.VaultPath, Settings.LastOpenedNoteId);
             }
             else
             {
-                LoadPhase5SampleData();
+                ClearWorkspace("Choose a data directory to get started");
             }
         }
         finally
@@ -104,7 +118,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         using var dialog = new System.Windows.Forms.FolderBrowserDialog
         {
-            Description = "Choose MarkableNote vault folder",
+            Description = "Choose a Notable data directory",
             UseDescriptionForTitle = true,
             ShowNewFolderButton = true,
             SelectedPath = Directory.Exists(Settings.VaultPath)
@@ -121,7 +135,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         Settings.VaultPath = dialog.SelectedPath;
-        await LoadVaultAsync(Settings.VaultPath, null);
+        await LoadWorkspaceAsync(Settings.VaultPath, null);
         await SaveSettingsAsync();
     }
 
@@ -136,7 +150,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         if (!Editor.CanSaveCurrentNote)
         {
-            Editor.SetStatus("Sample note is not saved to disk");
+            Editor.SetStatus("The current note cannot be saved");
             return;
         }
 
@@ -481,10 +495,9 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     public async Task CreateNewNoteAsync()
     {
-        if (string.IsNullOrWhiteSpace(Settings.VaultPath) ||
-            !Directory.Exists(Settings.VaultPath))
+        if (_workspace is null || !Directory.Exists(_workspace.NotesPath))
         {
-            Editor.SetStatus("Open a vault first to create notes");
+            Editor.SetStatus("Open a data directory first to create notes");
             return;
         }
 
@@ -503,7 +516,7 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             var note = await _noteService.CreateNoteAsync(
-                Settings.VaultPath, title, tags);
+                _workspace.NotesPath, title, tags);
             createdPath = note.FilePath;
 
             TrackInternalFileOperation(note.FilePath);
@@ -687,7 +700,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         _autosaveCts?.Cancel();
         _autosaveCts?.Dispose();
-        _vaultWatcher?.Dispose();
+        _workspaceWatcher?.Dispose();
     }
 
     private async Task<SaveResolutionResult> SaveCurrentNoteWithConflictResolutionAsync(
@@ -871,23 +884,30 @@ public sealed partial class MainViewModel : ObservableObject
         }, token);
     }
 
-    private async Task LoadVaultAsync(string vaultPath, string? preferredFilePath)
+    private async Task LoadWorkspaceAsync(string rootPath, string? preferredFilePath)
     {
         IsLoading = true;
 
         try
         {
-            var notes = await _noteService.LoadAllNotesAsync(vaultPath);
+            var workspace = await _workspaceService.OpenAsync(rootPath);
+            var notes = await _noteService.LoadAllNotesAsync(workspace.NotesPath);
+
+            _workspace = workspace;
+            Settings.VaultPath = workspace.RootPath;
             NoteList.LoadNotes(notes, preferredFilePath);
             TagTree.LoadFromNotes(NoteList.AllNotes);
-            Editor.SetStatus($"Loaded {notes.Count} notes");
+            HasOpenWorkspace = true;
+            Title = $"MarkableNote — {Path.GetFileName(workspace.RootPath)}";
+            OnPropertyChanged(nameof(WorkspaceLayoutLabel));
+            Editor.SetStatus(
+                $"Loaded {notes.Count} notes from {WorkspaceLayoutLabel.ToLowerInvariant()}");
 
-            StartVaultWatcher(vaultPath);
+            StartWorkspaceWatcher(workspace.NotesPath);
         }
         catch (Exception ex)
         {
-            Editor.SetStatus($"Failed to load vault: {ex.Message}");
-            LoadPhase5SampleData();
+            ClearWorkspace($"Failed to open data directory: {ex.Message}");
         }
         finally
         {
@@ -895,15 +915,35 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    private void StartVaultWatcher(string vaultPath)
+    private void ClearWorkspace(string statusMessage)
     {
-        _vaultWatcher?.Dispose();
+        _workspaceWatcher?.Dispose();
+        _workspaceWatcher = null;
+        _workspace = null;
+        HasOpenWorkspace = false;
+        Title = "MarkableNote";
+        NoteList.LoadNotes([]);
+        TagTree.LoadFromNotes(NoteList.AllNotes);
+        Editor.LoadNote(null);
+        Editor.SetStatus(statusMessage);
+        OnPropertyChanged(nameof(WorkspaceLayoutLabel));
+    }
 
-        if (string.IsNullOrWhiteSpace(vaultPath) || !Directory.Exists(vaultPath))
+    partial void OnHasOpenWorkspaceChanged(bool value) =>
+        OnPropertyChanged(nameof(IsWelcomeVisible));
+
+    partial void OnIsLoadingChanged(bool value) =>
+        OnPropertyChanged(nameof(IsWelcomeVisible));
+
+    private void StartWorkspaceWatcher(string notesPath)
+    {
+        _workspaceWatcher?.Dispose();
+
+        if (string.IsNullOrWhiteSpace(notesPath) || !Directory.Exists(notesPath))
             return;
 
-        _vaultWatcher = _noteService.WatchVault(
-            vaultPath,
+        _workspaceWatcher = _noteService.WatchVault(
+            notesPath,
             onChanged: path => _ = HandleExternalChangedAsync(path),
             onDeleted: path => _ = HandleExternalDeletedAsync(path),
             onRenamed: (oldPath, newPath) => _ = HandleExternalRenamedAsync(oldPath, newPath));
@@ -1212,8 +1252,8 @@ public sealed partial class MainViewModel : ObservableObject
             },
             new CommandPaletteItemViewModel
             {
-                Title = "Open Vault",
-                Description = "Choose a folder containing Markdown notes",
+                Title = "Open Data Directory",
+                Description = "Choose a Notable data directory",
                 Command = ChooseVaultCommand
             },
             new CommandPaletteItemViewModel
@@ -1285,103 +1325,4 @@ public sealed partial class MainViewModel : ObservableObject
         ]);
     }
 
-    private void LoadPhase5SampleData()
-    {
-        var now = DateTime.UtcNow;
-
-        var notes = new List<Note>
-        {
-            new()
-            {
-                FilePath = Path.Combine("Samples", "welcome.md"),
-                Title = "Welcome to MarkableNote",
-                Tags = ["GettingStarted", "Planning/Phase5"],
-                Created = now.AddDays(-3),
-                Modified = now.AddDays(-1),
-                IsFavorited = true,
-                Body = """
-                    # Welcome to MarkableNote
-
-                    Phase 5 adds:
-
-                    - Search
-                    - Keyboard shortcuts
-                    - Dark theme polish
-                    - Settings persistence
-                    - Vault loading
-                    - Manual save
-
-                    Excluded until Phase 6:
-
-                    - Delete
-                    - Autosave
-                    - Rename
-                    - File watcher
-                    - Command palette
-                    """
-            },
-            new()
-            {
-                FilePath = Path.Combine("Samples", "search.md"),
-                Title = "Search Behavior",
-                Tags = ["Feature/Search", "Planning/Phase5"],
-                Created = now.AddDays(-2),
-                Modified = now.AddHours(-12),
-                Body = """
-                    # Search Behavior
-
-                    Search should match:
-
-                    - Title
-                    - Body
-                    - Tags
-                    - File name
-
-                    Search combines with selected tag filtering.
-                    """
-            },
-            new()
-            {
-                FilePath = Path.Combine("Samples", "shortcuts.md"),
-                Title = "Keyboard Shortcuts",
-                Tags = ["Feature/Shortcuts"],
-                Created = now.AddDays(-1),
-                Modified = now,
-                Body = """
-                    # Keyboard Shortcuts
-
-                    - Ctrl+F: focus search
-                    - Ctrl+S: manual save
-                    - Ctrl+O: choose vault
-                    - Ctrl+P: toggle preview
-                    - Esc: clear search
-                    """
-            },
-            new()
-            {
-                FilePath = Path.Combine("Samples", "settings.md"),
-                Title = "Settings Persistence",
-                Tags = ["Feature/Settings"],
-                Created = now.AddHours(-20),
-                Modified = now.AddHours(-2),
-                Body = """
-                    # Settings Persistence
-
-                    Settings are saved under AppData.
-
-                    Persisted values:
-
-                    - Vault path
-                    - Theme
-                    - Preview visibility
-                    - Panel widths
-                    - Last opened note
-                    """
-            }
-        };
-
-        NoteList.LoadNotes(notes);
-        TagTree.LoadFromNotes(NoteList.AllNotes);
-        Editor.SetStatus("Using sample notes");
-    }
 }

@@ -73,7 +73,7 @@
                                 Command="{Binding CreateNewNoteCommand}"
                                 Margin="16,0,0,0" />
 
-                        <Button Content="Open Vault"
+                        <Button Content="Open Data"
                                 Command="{Binding ChooseVaultCommand}"
                                 Margin="8,0,0,0" />
 
@@ -406,6 +406,36 @@
                 </Border>
             </Grid>
         </DockPanel>
+
+        <!-- First-run and invalid-workspace state. No sample notes are injected. -->
+        <Border Background="{StaticResource Brush.Background}"
+                Visibility="{Binding IsWelcomeVisible, Converter={StaticResource BoolToVisibilityConverter}}">
+            <StackPanel Width="520"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center">
+                <TextBlock Text="Welcome to MarkableNote"
+                           Foreground="{StaticResource Brush.TextPrimary}"
+                           FontSize="28"
+                           FontWeight="SemiBold"
+                           HorizontalAlignment="Center" />
+                <TextBlock Text="Open an existing Notable data directory, or choose an empty folder to create one. MarkableNote stores notes and attachments as ordinary files on disk."
+                           Foreground="{StaticResource Brush.TextSecondary}"
+                           FontSize="14"
+                           TextWrapping="Wrap"
+                           TextAlignment="Center"
+                           Margin="0,14,0,22" />
+                <Button Content="Open Data Directory"
+                        Command="{Binding ChooseVaultCommand}"
+                        HorizontalAlignment="Center"
+                        Padding="18,8"
+                        AutomationProperties.Name="Open Notable data directory" />
+                <TextBlock Text="{Binding Editor.StatusMessage}"
+                           Foreground="{StaticResource Brush.TextMuted}"
+                           TextWrapping="Wrap"
+                           TextAlignment="Center"
+                           Margin="0,16,0,0" />
+            </StackPanel>
+        </Border>
 
         <!-- Command Palette overlay -->
         <Border Background="#AA000000"

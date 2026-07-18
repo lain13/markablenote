@@ -17,6 +17,7 @@ internal static class DependencyInjection
         services.AddSingleton<IMarkdownService, MarkdownService>();
         services.AddSingleton<ISearchService, SearchService>();
         services.AddSingleton<ISettingsService, SettingsService>();
+        services.AddSingleton<IWorkspaceService, WorkspaceService>();
         services.AddSingleton<IUserPromptService, MessageBoxUserPromptService>();
 
         services.AddSingleton<EditorViewModel>();

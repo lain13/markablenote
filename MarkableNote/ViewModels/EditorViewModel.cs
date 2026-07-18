@@ -35,8 +35,7 @@ public sealed partial class EditorViewModel : ObservableObject
 
     public bool CanSaveCurrentNote =>
         CurrentNote is not null &&
-        !string.IsNullOrWhiteSpace(CurrentNote.FilePath) &&
-        !CurrentNote.FilePath.StartsWith("Samples", StringComparison.OrdinalIgnoreCase);
+        !string.IsNullOrWhiteSpace(CurrentNote.FilePath);
 
     partial void OnCurrentContentChanged(string value)
     {

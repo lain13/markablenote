@@ -5,5 +5,28 @@
              xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf">
     <Grid>
         <wv2:WebView2 x:Name="EditorWebView" />
+
+        <Border x:Name="InitializationErrorPanel"
+                Background="#EE1E1E1E"
+                Visibility="Collapsed">
+            <StackPanel Width="460"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center">
+                <TextBlock Text="The Markdown editor could not start"
+                           Foreground="#FFF0F0F0"
+                           FontSize="18"
+                           FontWeight="SemiBold"
+                           TextAlignment="Center" />
+                <TextBlock x:Name="InitializationErrorText"
+                           Foreground="#FFCCCCCC"
+                           TextWrapping="Wrap"
+                           TextAlignment="Center"
+                           Margin="0,10,0,16" />
+                <Button Content="Retry Editor"
+                        Click="RetryInitialization_OnClick"
+                        HorizontalAlignment="Center"
+                        Padding="14,6" />
+            </StackPanel>
+        </Border>
     </Grid>
 </UserControl>

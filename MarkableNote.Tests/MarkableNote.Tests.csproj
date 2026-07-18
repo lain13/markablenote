@@ -21,4 +21,10 @@
     <ProjectReference Include="..\MarkableNote.Core\MarkableNote.Core.csproj" />
     <ProjectReference Include="..\MarkableNote\MarkableNote.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <None Update="TestData\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
 </Project>

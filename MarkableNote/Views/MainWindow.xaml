@@ -18,6 +18,39 @@
         <converters:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibilityConverter" />
         <converters:BoolToGridLengthConverter x:Key="BoolToGridLengthConverter" />
 
+        <!-- WebView2 uses a native child window and cannot be covered by WPF
+             overlays. Keep each web surface visible only when its editor mode
+             is active and no modal overlay is open. -->
+        <Style x:Key="EditorWebSurfaceStyle"
+               TargetType="{x:Type controls:MonacoEditorControl}">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding Editor.ShowsEditor}" Value="True" />
+                        <Condition Binding="{Binding CommandPalette.IsOpen}" Value="False" />
+                        <Condition Binding="{Binding QuickOpen.IsOpen}" Value="False" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Visibility" Value="Visible" />
+                </MultiDataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="PreviewWebSurfaceStyle"
+               TargetType="{x:Type controls:MarkdownPreviewControl}">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding Editor.ShowsPreview}" Value="True" />
+                        <Condition Binding="{Binding CommandPalette.IsOpen}" Value="False" />
+                        <Condition Binding="{Binding QuickOpen.IsOpen}" Value="False" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Visibility" Value="Visible" />
+                </MultiDataTrigger>
+            </Style.Triggers>
+        </Style>
+
         <HierarchicalDataTemplate DataType="{x:Type models:Tag}"
                                   ItemsSource="{Binding Children}">
             <DockPanel LastChildFill="True">
@@ -422,6 +455,7 @@
 
                             <controls:MonacoEditorControl x:Name="EditorControl"
                                                           Grid.Column="0"
+                                                          Style="{StaticResource EditorWebSurfaceStyle}"
                                                           Text="{Binding Editor.CurrentContent, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                           EditorTheme="{Binding Editor.EditorTheme, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                           IsReadOnly="{Binding Editor.IsReadOnly, Mode=TwoWay}"
@@ -439,6 +473,7 @@
 
                             <controls:MarkdownPreviewControl x:Name="PreviewControl"
                                                              Grid.Column="2"
+                                                             Style="{StaticResource PreviewWebSurfaceStyle}"
                                                              Html="{Binding Editor.PreviewHtml, Mode=OneWay}"
                                                              PreviewTheme="{Binding Editor.PreviewTheme, Mode=OneWay}"
                                                              IsPreviewReady="{Binding Editor.IsPreviewReady, Mode=TwoWay}"

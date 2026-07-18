@@ -32,6 +32,8 @@ public partial class MainWindow : Window
 
         vm.PropertyChanged += MainViewModel_OnPropertyChanged;
         vm.Editor.PropertyChanged += Editor_OnPropertyChanged;
+        vm.CommandPalette.PropertyChanged += ModalOverlay_OnPropertyChanged;
+        vm.QuickOpen.PropertyChanged += ModalOverlay_OnPropertyChanged;
         vm.Settings.PropertyChanged += Settings_OnPropertyChanged;
         ThemeManager.Apply(vm.Settings.Theme);
         ApplyPaneLayout(vm);
@@ -47,6 +49,8 @@ public partial class MainWindow : Window
 
         vm.PropertyChanged -= MainViewModel_OnPropertyChanged;
         vm.Editor.PropertyChanged -= Editor_OnPropertyChanged;
+        vm.CommandPalette.PropertyChanged -= ModalOverlay_OnPropertyChanged;
+        vm.QuickOpen.PropertyChanged -= ModalOverlay_OnPropertyChanged;
         vm.Settings.PropertyChanged -= Settings_OnPropertyChanged;
     }
 
@@ -91,6 +95,26 @@ public partial class MainWindow : Window
         if (!editor.ShowsEditor)
             return;
 
+        await EditorControl.LayoutEditorAsync();
+        await EditorControl.FocusEditorAsync();
+    }
+
+    private async void ModalOverlay_OnPropertyChanged(
+        object? sender,
+        PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(CommandPaletteViewModel.IsOpen) ||
+            DataContext is not MainViewModel vm ||
+            vm.CommandPalette.IsOpen ||
+            vm.QuickOpen.IsOpen ||
+            !vm.Editor.ShowsEditor)
+        {
+            return;
+        }
+
+        // Restore Monaco after the overlay closes and its native WebView2 child
+        // becomes visible again.
+        await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded);
         await EditorControl.LayoutEditorAsync();
         await EditorControl.FocusEditorAsync();
     }

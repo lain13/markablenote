@@ -89,6 +89,42 @@ public sealed class MainWindowXamlTests
     }
 
     [Fact]
+    public void ModalOverlays_CollapseNativeWebViewSurfaces()
+    {
+        var filePath = Path.Combine(GetProjectDirectory(), "Views", "MainWindow.xaml");
+        var document = XDocument.Load(filePath);
+        var xamlKey = XName.Get(
+            "Key",
+            "http://schemas.microsoft.com/winfx/2006/xaml");
+
+        foreach (var styleName in new[]
+                 {
+                     "EditorWebSurfaceStyle",
+                     "PreviewWebSurfaceStyle"
+                 })
+        {
+            var style = Assert.Single(document.Descendants(), element =>
+                element.Name.LocalName == "Style" &&
+                (string?)element.Attribute(xamlKey) == styleName);
+            var conditions = style.Descendants()
+                .Where(element => element.Name.LocalName == "Condition")
+                .Select(element => new
+                {
+                    Binding = (string?)element.Attribute("Binding"),
+                    Value = (string?)element.Attribute("Value")
+                })
+                .ToArray();
+
+            Assert.Contains(conditions, condition =>
+                condition.Binding?.Contains("CommandPalette.IsOpen") == true &&
+                condition.Value == "False");
+            Assert.Contains(conditions, condition =>
+                condition.Binding?.Contains("QuickOpen.IsOpen") == true &&
+                condition.Value == "False");
+        }
+    }
+
+    [Fact]
     public void CollectionCountBindings_AreExplicitlyOneWay()
     {
         var projectDirectory = GetProjectDirectory();

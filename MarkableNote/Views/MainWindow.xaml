@@ -14,6 +14,7 @@
     <Window.Resources>
         <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
         <converters:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibilityConverter" />
+        <converters:BoolToGridLengthConverter x:Key="BoolToGridLengthConverter" />
 
         <HierarchicalDataTemplate DataType="{x:Type models:Tag}"
                                   ItemsSource="{Binding Children}">
@@ -328,12 +329,23 @@
                                 <StackPanel DockPanel.Dock="Right"
                                             Orientation="Horizontal"
                                             VerticalAlignment="Center">
-                                    <Button Style="{StaticResource IconButton}"
-                                            Content="&#xE70F;"
-                                            Command="{Binding ToggleEditModeCommand}"
+                                    <TextBlock Text="Saving…"
+                                               Foreground="{DynamicResource Brush.TextMuted}"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,8,0"
+                                               Visibility="{Binding Editor.IsAutosaving, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                    <Button Content="Read"
+                                            Command="{Binding ShowReaderCommand}"
                                             IsEnabled="{Binding Editor.HasCurrentNote}"
-                                            ToolTip="Toggle read / edit mode (Ctrl+E)"
-                                            AutomationProperties.Name="Toggle read or edit mode" />
+                                            ToolTip="Rendered reading mode" />
+                                    <Button Content="Edit"
+                                            Command="{Binding ShowEditorCommand}"
+                                            IsEnabled="{Binding Editor.HasCurrentNote}"
+                                            ToolTip="Markdown editing mode (Ctrl+E)" />
+                                    <Button Content="Split"
+                                            Command="{Binding ShowSplitEditorCommand}"
+                                            IsEnabled="{Binding Editor.HasCurrentNote}"
+                                            ToolTip="Editor and rendered preview" />
                                     <Button Style="{StaticResource IconButton}"
                                             Content="&#xE735;"
                                             Command="{Binding ToggleFavoriteCommand}"
@@ -370,18 +382,35 @@
                         </Border>
 
                         <Grid>
-                            <controls:MarkdownPreviewControl Html="{Binding Editor.PreviewHtml, Mode=OneWay}"
-                                                             PreviewTheme="{Binding Editor.PreviewTheme, Mode=OneWay}"
-                                                             IsPreviewReady="{Binding Editor.IsPreviewReady, Mode=TwoWay}"
-                                                             Visibility="{Binding Editor.IsReading, Converter={StaticResource BoolToVisibilityConverter}}" />
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="{Binding Editor.ShowsEditor, Converter={StaticResource BoolToGridLengthConverter}}" />
+                                <ColumnDefinition Width="{Binding Editor.IsSplit, Converter={StaticResource BoolToGridLengthConverter}, ConverterParameter=Splitter}" />
+                                <ColumnDefinition Width="{Binding Editor.ShowsPreview, Converter={StaticResource BoolToGridLengthConverter}}" />
+                            </Grid.ColumnDefinitions>
 
-                            <controls:MonacoEditorControl Text="{Binding Editor.CurrentContent, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            <controls:MonacoEditorControl x:Name="EditorControl"
+                                                          Grid.Column="0"
+                                                          Text="{Binding Editor.CurrentContent, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                           EditorTheme="{Binding Editor.EditorTheme, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                           IsReadOnly="{Binding Editor.IsReadOnly, Mode=TwoWay}"
                                                           IsEditorReady="{Binding Editor.IsEditorReady, Mode=TwoWay}"
                                                           CursorLine="{Binding Editor.CursorLine, Mode=TwoWay}"
                                                           CursorColumn="{Binding Editor.CursorColumn, Mode=TwoWay}"
-                                                          Visibility="{Binding Editor.IsEditing, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                                          AttachmentReceived="Editor_OnAttachmentReceived"
+                                                          ScrollRatioChanged="Editor_OnScrollRatioChanged" />
+
+                            <GridSplitter Grid.Column="1"
+                                          Width="5"
+                                          HorizontalAlignment="Stretch"
+                                          Background="{DynamicResource Brush.Border}" />
+
+                            <controls:MarkdownPreviewControl x:Name="PreviewControl"
+                                                             Grid.Column="2"
+                                                             Html="{Binding Editor.PreviewHtml, Mode=OneWay}"
+                                                             PreviewTheme="{Binding Editor.PreviewTheme, Mode=OneWay}"
+                                                             IsPreviewReady="{Binding Editor.IsPreviewReady, Mode=TwoWay}"
+                                                             LinkActivated="Preview_OnLinkActivated"
+                                                             ScrollRatioChanged="Preview_OnScrollRatioChanged" />
 
                             <StackPanel Width="360"
                                         HorizontalAlignment="Center"

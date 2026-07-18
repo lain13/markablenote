@@ -80,6 +80,16 @@ public sealed partial class TagTreeViewModel : ObservableObject
         SelectedTag = FindByPath(RootTags, AllNotesPath, isNavigationItem: true);
     }
 
+    public bool SelectTag(string fullPath)
+    {
+        var match = FindByPath(RootTags, fullPath, isNavigationItem: false);
+        if (match is null)
+            return false;
+
+        SelectedTag = match;
+        return true;
+    }
+
     public bool IsAllNotesSelected =>
         SelectedTag?.IsNavigationItem == true &&
         SelectedTag?.FullPath.Equals(AllNotesPath, StringComparison.OrdinalIgnoreCase) == true;

@@ -4,11 +4,19 @@ using MarkableNote.Core.Services.Interfaces;
 
 namespace MarkableNote.ViewModels;
 
+public enum EditorLayoutMode
+{
+    Read,
+    Edit,
+    Split
+}
+
 public sealed partial class EditorViewModel : ObservableObject
 {
     private readonly IMarkdownService _markdownService;
     private bool _isLoadingContent;
     private string _lastPersistedContent = string.Empty;
+    private MarkdownRenderContext? _renderContext;
 
     public EditorViewModel(IMarkdownService markdownService)
     {
@@ -19,7 +27,7 @@ public sealed partial class EditorViewModel : ObservableObject
     [ObservableProperty] private string _currentContent = string.Empty;
     [ObservableProperty] private string _previewHtml = string.Empty;
     [ObservableProperty] private bool _isPreviewVisible = true;
-    [ObservableProperty] private bool _isEditing;
+    [ObservableProperty] private EditorLayoutMode _layoutMode = EditorLayoutMode.Read;
     [ObservableProperty] private bool _isPreviewReady;
     [ObservableProperty] private bool _isDirty;
     [ObservableProperty] private int _cursorLine = 1;
@@ -38,15 +46,35 @@ public sealed partial class EditorViewModel : ObservableObject
         CurrentNote is not null &&
         !string.IsNullOrWhiteSpace(CurrentNote.FilePath);
 
-    public bool IsReading => !IsEditing;
+    public bool IsReading => LayoutMode == EditorLayoutMode.Read;
+
+    public bool IsEditing => LayoutMode == EditorLayoutMode.Edit;
+
+    public bool IsSplit => LayoutMode == EditorLayoutMode.Split;
+
+    public bool ShowsEditor => IsEditing || IsSplit;
+
+    public bool ShowsPreview => IsReading || IsSplit;
 
     public bool HasCurrentNote => CurrentNote is not null;
 
     partial void OnCurrentNoteChanged(Note? value) =>
         OnPropertyChanged(nameof(HasCurrentNote));
 
-    partial void OnIsEditingChanged(bool value) =>
+    partial void OnLayoutModeChanged(EditorLayoutMode value)
+    {
         OnPropertyChanged(nameof(IsReading));
+        OnPropertyChanged(nameof(IsEditing));
+        OnPropertyChanged(nameof(IsSplit));
+        OnPropertyChanged(nameof(ShowsEditor));
+        OnPropertyChanged(nameof(ShowsPreview));
+    }
+
+    public void SetPreviewContext(string? notesPath, string? attachmentsPath)
+    {
+        _renderContext = new MarkdownRenderContext(notesPath, attachmentsPath);
+        RefreshPreview();
+    }
 
     partial void OnCurrentContentChanged(string value)
     {
@@ -160,6 +188,6 @@ public sealed partial class EditorViewModel : ObservableObject
 
     private void RefreshPreview(string markdown)
     {
-        PreviewHtml = _markdownService.ToHtml(markdown);
+        PreviewHtml = _markdownService.ToHtml(markdown, _renderContext);
     }
 }

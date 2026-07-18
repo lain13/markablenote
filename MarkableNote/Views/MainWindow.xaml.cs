@@ -1,4 +1,5 @@
 using MarkableNote.Core.Models;
+using MarkableNote.Controls;
 using MarkableNote.ViewModels;
 using MarkableNote.Services;
 using System.ComponentModel;
@@ -10,6 +11,8 @@ namespace MarkableNote.Views;
 
 public partial class MainWindow : Window
 {
+    private bool _isSynchronizingScroll;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -121,6 +124,59 @@ public partial class MainWindow : Window
             "About MarkableNote",
             MessageBoxButton.OK,
             MessageBoxImage.Information);
+    }
+
+    private async void Editor_OnAttachmentReceived(
+        object? sender,
+        AttachmentReceivedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm)
+            return;
+
+        var markdown = await vm.ImportAttachmentAsync(
+            e.FileName,
+            e.ContentType,
+            e.Content);
+        if (!string.IsNullOrWhiteSpace(markdown))
+            await EditorControl.InsertTextAsync(markdown);
+    }
+
+    private async void Preview_OnLinkActivated(
+        object? sender,
+        LinkActivatedEventArgs e)
+    {
+        if (DataContext is MainViewModel vm)
+            await vm.ActivatePreviewLinkAsync(e.Target);
+    }
+
+    private async void Editor_OnScrollRatioChanged(
+        object? sender,
+        ScrollRatioChangedEventArgs e)
+    {
+        if (_isSynchronizingScroll ||
+            DataContext is not MainViewModel { Editor.IsSplit: true })
+        {
+            return;
+        }
+
+        _isSynchronizingScroll = true;
+        try { await PreviewControl.SetScrollRatioAsync(e.Ratio); }
+        finally { _isSynchronizingScroll = false; }
+    }
+
+    private async void Preview_OnScrollRatioChanged(
+        object? sender,
+        ScrollRatioChangedEventArgs e)
+    {
+        if (_isSynchronizingScroll ||
+            DataContext is not MainViewModel { Editor.IsSplit: true })
+        {
+            return;
+        }
+
+        _isSynchronizingScroll = true;
+        try { await EditorControl.SetScrollRatioAsync(e.Ratio); }
+        finally { _isSynchronizingScroll = false; }
     }
 
     private async void OnPreviewKeyDown(object sender, KeyEventArgs e)

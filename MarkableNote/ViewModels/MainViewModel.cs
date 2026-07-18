@@ -16,6 +16,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly INoteService _noteService;
     private readonly ISettingsService _settingsService;
     private readonly IWorkspaceService _workspaceService;
+    private readonly IAttachmentService _attachmentService;
     private readonly IUserPromptService _userPromptService;
 
     private WorkspaceDescriptor? _workspace;
@@ -55,7 +56,8 @@ public sealed partial class MainViewModel : ObservableObject
         INoteService noteService,
         ISettingsService settingsService,
         IUserPromptService userPromptService,
-        IWorkspaceService? workspaceService = null)
+        IWorkspaceService? workspaceService = null,
+        IAttachmentService? attachmentService = null)
     {
         Editor = editorViewModel;
         NoteList = noteListViewModel;
@@ -65,6 +67,7 @@ public sealed partial class MainViewModel : ObservableObject
         _noteService = noteService;
         _settingsService = settingsService;
         _workspaceService = workspaceService ?? new WorkspaceService();
+        _attachmentService = attachmentService ?? new AttachmentService();
         _userPromptService = userPromptService;
 
         NoteList.PropertyChanged += OnNoteListPropertyChanged;
@@ -508,7 +511,114 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        Editor.IsEditing = !Editor.IsEditing;
+        Editor.LayoutMode = Editor.LayoutMode == EditorLayoutMode.Read
+            ? EditorLayoutMode.Edit
+            : EditorLayoutMode.Read;
+    }
+
+    [RelayCommand]
+    public void ShowReader() => Editor.LayoutMode = EditorLayoutMode.Read;
+
+    [RelayCommand]
+    public void ShowEditor()
+    {
+        if (Editor.CurrentNote is not null)
+            Editor.LayoutMode = EditorLayoutMode.Edit;
+    }
+
+    [RelayCommand]
+    public void ShowSplitEditor()
+    {
+        if (Editor.CurrentNote is not null)
+            Editor.LayoutMode = EditorLayoutMode.Split;
+    }
+
+    public async Task<string?> ImportAttachmentAsync(
+        string fileName,
+        string contentType,
+        byte[] content,
+        CancellationToken ct = default)
+    {
+        if (_workspace is null)
+        {
+            Editor.SetStatus("Open a data directory before adding attachments");
+            return null;
+        }
+
+        try
+        {
+            var storedName = await _attachmentService.SaveAsync(
+                _workspace.AttachmentsPath,
+                fileName,
+                content,
+                ct);
+            var target = $"@attachment/{Uri.EscapeDataString(storedName)}";
+            var markdown = contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
+                ? $"![{storedName}]({target})"
+                : $"[{storedName}]({target})";
+            Editor.SetStatus($"Added attachment: {storedName}");
+            return markdown;
+        }
+        catch (Exception ex)
+        {
+            Editor.SetStatus($"Failed to add attachment: {ex.Message}");
+            return null;
+        }
+    }
+
+    public async Task ActivatePreviewLinkAsync(string target)
+    {
+        if (string.IsNullOrWhiteSpace(target))
+            return;
+
+        string decoded;
+        try { decoded = Uri.UnescapeDataString(target); }
+        catch (UriFormatException)
+        {
+            Editor.SetStatus("The link is malformed");
+            return;
+        }
+        if (decoded.StartsWith("@note/", StringComparison.OrdinalIgnoreCase))
+        {
+            var noteTarget = decoded[6..].Replace('/', Path.DirectorySeparatorChar);
+            var note = NoteList.AllNotes.FirstOrDefault(candidate =>
+                candidate.FileName.Equals(Path.GetFileNameWithoutExtension(noteTarget), StringComparison.OrdinalIgnoreCase) ||
+                Path.GetFileName(candidate.FilePath).Equals(Path.GetFileName(noteTarget), StringComparison.OrdinalIgnoreCase));
+            if (note is null)
+                Editor.SetStatus($"Linked note not found: {noteTarget}");
+            else
+                await TryNavigateToNoteAsync(note);
+            return;
+        }
+
+        if (decoded.StartsWith("@tag/", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!TagTree.SelectTag(decoded[5..]))
+                Editor.SetStatus($"Tag not found: {decoded[5..]}");
+            return;
+        }
+
+        if (decoded.StartsWith("@search/", StringComparison.OrdinalIgnoreCase))
+        {
+            NoteList.SearchQuery = decoded[8..];
+            return;
+        }
+
+        if (Uri.TryCreate(target, UriKind.Absolute, out var uri) &&
+            uri.Scheme is "http" or "https" or "file")
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.AbsoluteUri)
+                {
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex)
+            {
+                Editor.SetStatus($"Failed to open link: {ex.Message}");
+            }
+        }
     }
 
     [RelayCommand]
@@ -933,6 +1043,7 @@ public sealed partial class MainViewModel : ObservableObject
             var notes = await _noteService.LoadAllNotesAsync(workspace.NotesPath);
 
             _workspace = workspace;
+            Editor.SetPreviewContext(workspace.NotesPath, workspace.AttachmentsPath);
             Settings.VaultPath = workspace.RootPath;
             NoteList.LoadNotes(notes, preferredFilePath);
             TagTree.LoadFromNotes(NoteList.AllNotes);
@@ -959,6 +1070,7 @@ public sealed partial class MainViewModel : ObservableObject
         _workspaceWatcher?.Dispose();
         _workspaceWatcher = null;
         _workspace = null;
+        Editor.SetPreviewContext(null, null);
         HasOpenWorkspace = false;
         Title = "MarkableNote";
         NoteList.LoadNotes([]);
@@ -1342,6 +1454,24 @@ public sealed partial class MainViewModel : ObservableObject
                 Title = "Toggle Read/Edit Mode",
                 Description = "Switch between rendered reading and Markdown editing",
                 Command = ToggleEditModeCommand
+            },
+            new CommandPaletteItemViewModel
+            {
+                Title = "Read Mode",
+                Description = "Show the rendered note",
+                Command = ShowReaderCommand
+            },
+            new CommandPaletteItemViewModel
+            {
+                Title = "Edit Mode",
+                Description = "Edit Markdown in Monaco",
+                Command = ShowEditorCommand
+            },
+            new CommandPaletteItemViewModel
+            {
+                Title = "Split Mode",
+                Description = "Edit Markdown beside the rendered note",
+                Command = ShowSplitEditorCommand
             },
             new CommandPaletteItemViewModel
             {

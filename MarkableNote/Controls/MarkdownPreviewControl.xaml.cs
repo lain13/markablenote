@@ -9,6 +9,9 @@ namespace MarkableNote.Controls;
 
 public partial class MarkdownPreviewControl : UserControl
 {
+    public event EventHandler<LinkActivatedEventArgs>? LinkActivated;
+    public event EventHandler<ScrollRatioChangedEventArgs>? ScrollRatioChanged;
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true
@@ -140,8 +143,30 @@ public partial class MarkdownPreviewControl : UserControl
             return;
         }
 
-        if (message?.Type == "previewReady")
-            HandlePreviewReady();
+        switch (message?.Type)
+        {
+            case "previewReady":
+                HandlePreviewReady();
+                break;
+            case "linkActivated":
+                var link = JsonSerializer.Deserialize<LinkActivatedMessage>(json, JsonOptions);
+                if (link is not null)
+                    LinkActivated?.Invoke(this, new LinkActivatedEventArgs(link.Target));
+                break;
+            case "scrollChanged":
+                var scroll = JsonSerializer.Deserialize<ScrollRatioMessage>(json, JsonOptions);
+                if (scroll is not null)
+                    ScrollRatioChanged?.Invoke(this, new ScrollRatioChangedEventArgs(scroll.Ratio));
+                break;
+            case "copyRequested":
+                var copy = JsonSerializer.Deserialize<CopyRequestedMessage>(json, JsonOptions);
+                if (copy is not null)
+                {
+                    try { System.Windows.Clipboard.SetText(copy.Text); }
+                    catch { /* Clipboard may temporarily be owned by another process. */ }
+                }
+                break;
+        }
     }
 
     private async void HandlePreviewReady()
@@ -170,5 +195,14 @@ public partial class MarkdownPreviewControl : UserControl
         var json = JsonSerializer.Serialize(safeTheme);
 
         await PreviewWebView.ExecuteScriptAsync($"window.setTheme({json});");
+    }
+
+    public async Task SetScrollRatioAsync(double ratio)
+    {
+        if (PreviewWebView.CoreWebView2 is null)
+            return;
+
+        await PreviewWebView.ExecuteScriptAsync(
+            $"window.setScrollRatio({Math.Clamp(ratio, 0, 1).ToString(System.Globalization.CultureInfo.InvariantCulture)});");
     }
 }

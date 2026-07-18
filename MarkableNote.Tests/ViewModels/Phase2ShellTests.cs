@@ -14,9 +14,24 @@ public sealed class Phase2ShellTests
         Assert.True(editor.IsReading);
         Assert.False(editor.IsEditing);
 
-        editor.IsEditing = true;
+        editor.LayoutMode = EditorLayoutMode.Edit;
 
         Assert.False(editor.IsReading);
+    }
+
+    [Fact]
+    public void Editor_SplitMode_ShowsEditorAndPreview()
+    {
+        var editor = new EditorViewModel(new MarkdownService())
+        {
+            LayoutMode = EditorLayoutMode.Split
+        };
+
+        Assert.True(editor.IsSplit);
+        Assert.True(editor.ShowsEditor);
+        Assert.True(editor.ShowsPreview);
+        Assert.False(editor.IsReading);
+        Assert.False(editor.IsEditing);
     }
 
     [Fact]

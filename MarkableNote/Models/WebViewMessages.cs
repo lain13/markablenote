@@ -30,3 +30,33 @@ internal sealed class CursorMovedMessage : WebViewMessage
     [JsonPropertyName("column")]
     public int Column { get; set; }
 }
+
+internal sealed class AttachmentReceivedMessage : WebViewMessage
+{
+    [JsonPropertyName("fileName")]
+    public string FileName { get; set; } = string.Empty;
+
+    [JsonPropertyName("contentType")]
+    public string ContentType { get; set; } = "application/octet-stream";
+
+    [JsonPropertyName("data")]
+    public string Data { get; set; } = string.Empty;
+}
+
+internal sealed class ScrollRatioMessage : WebViewMessage
+{
+    [JsonPropertyName("ratio")]
+    public double Ratio { get; set; }
+}
+
+internal sealed class LinkActivatedMessage : WebViewMessage
+{
+    [JsonPropertyName("target")]
+    public string Target { get; set; } = string.Empty;
+}
+
+internal sealed class CopyRequestedMessage : WebViewMessage
+{
+    [JsonPropertyName("text")]
+    public string Text { get; set; } = string.Empty;
+}

@@ -9,6 +9,9 @@ namespace MarkableNote.Controls;
 
 public partial class MonacoEditorControl : UserControl
 {
+    public event EventHandler<AttachmentReceivedEventArgs>? AttachmentReceived;
+    public event EventHandler<ScrollRatioChangedEventArgs>? ScrollRatioChanged;
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true
@@ -300,6 +303,14 @@ public partial class MonacoEditorControl : UserControl
             case "cursorMoved":
                 HandleCursorMoved(json);
                 break;
+
+            case "attachmentReceived":
+                HandleAttachmentReceived(json);
+                break;
+
+            case "scrollChanged":
+                HandleScrollChanged(json);
+                break;
         }
     }
 
@@ -344,6 +355,35 @@ public partial class MonacoEditorControl : UserControl
 
         SetCurrentValue(CursorLineProperty, message.Line);
         SetCurrentValue(CursorColumnProperty, message.Column);
+    }
+
+    private void HandleAttachmentReceived(string json)
+    {
+        try
+        {
+            var message = JsonSerializer.Deserialize<AttachmentReceivedMessage>(json, JsonOptions);
+            if (message is null || string.IsNullOrWhiteSpace(message.Data))
+                return;
+
+            var content = Convert.FromBase64String(message.Data);
+            AttachmentReceived?.Invoke(
+                this,
+                new AttachmentReceivedEventArgs(
+                    message.FileName,
+                    message.ContentType,
+                    content));
+        }
+        catch (FormatException)
+        {
+            // Ignore malformed browser messages.
+        }
+    }
+
+    private void HandleScrollChanged(string json)
+    {
+        var message = JsonSerializer.Deserialize<ScrollRatioMessage>(json, JsonOptions);
+        if (message is not null)
+            ScrollRatioChanged?.Invoke(this, new ScrollRatioChangedEventArgs(message.Ratio));
     }
 
     public async Task SetContentAsync(string markdown)
@@ -407,5 +447,23 @@ public partial class MonacoEditorControl : UserControl
             return;
 
         await EditorWebView.ExecuteScriptAsync("window.focusEditor();");
+    }
+
+    public async Task InsertTextAsync(string text)
+    {
+        if (EditorWebView.CoreWebView2 is null)
+            return;
+
+        var json = JsonSerializer.Serialize(text ?? string.Empty);
+        await EditorWebView.ExecuteScriptAsync($"window.insertText({json});");
+    }
+
+    public async Task SetScrollRatioAsync(double ratio)
+    {
+        if (EditorWebView.CoreWebView2 is null)
+            return;
+
+        await EditorWebView.ExecuteScriptAsync(
+            $"window.setScrollRatio({Math.Clamp(ratio, 0, 1).ToString(System.Globalization.CultureInfo.InvariantCulture)});");
     }
 }

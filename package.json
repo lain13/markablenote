@@ -6,6 +6,8 @@
   "scripts": {
     "build": "dotnet build MarkableNote.slnx",
     "copy:monaco": "node scripts/copy-monaco.js",
+    "copy:web": "node scripts/copy-web-assets.js",
+    "copy:assets": "npm run copy:monaco && npm run copy:web",
     "start": "dotnet run --project MarkableNote/MarkableNote.csproj",
     "test": "dotnet test MarkableNote.slnx"
   },
@@ -14,6 +16,12 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@highlightjs/cdn-assets": "11.11.1",
+    "katex": "0.18.0",
+    "mermaid": "11.16.0",
     "monaco-editor": "0.55.1"
+  },
+  "overrides": {
+    "dompurify": "3.4.12"
   }
 }

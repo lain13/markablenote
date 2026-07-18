@@ -32,7 +32,13 @@ public sealed class MainWindowXamlTests
         var preview = Assert.Single(
             elements,
             element => element.Name.LocalName == "MarkdownPreviewControl");
-        Assert.Contains("Editor.IsReading", (string?)preview.Attribute("Visibility"));
+        Assert.Equal(
+            "2",
+            preview.Attributes().Single(attribute =>
+                attribute.Name.LocalName == "Grid.Column").Value);
+        Assert.Contains(elements, element =>
+            element.Name.LocalName == "ColumnDefinition" &&
+            ((string?)element.Attribute("Width"))?.Contains("Editor.ShowsPreview") == true);
 
         Assert.DoesNotContain("Editor Ready:", File.ReadAllText(filePath));
         Assert.DoesNotContain("Preview Ready:", File.ReadAllText(filePath));

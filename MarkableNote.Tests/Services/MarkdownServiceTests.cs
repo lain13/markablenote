@@ -1,4 +1,5 @@
 using MarkableNote.Core.Services;
+using MarkableNote.Core.Models;
 
 namespace MarkableNote.Tests.Services;
 
@@ -30,5 +31,57 @@ public class MarkdownServiceTests
 
         Assert.DoesNotContain("title: Test", html);
         Assert.Contains("Visible", html);
+    }
+
+    [Fact]
+    public void ToHtml_WithWikiLinks_ProducesNotableNoteLinks()
+    {
+        var service = new MarkdownService();
+
+        var html = service.ToHtml("See [[Example]] and [[Label|Other.md]].");
+
+        Assert.Contains("@note/Example.md", html);
+        Assert.Contains("@note/Other.md", html);
+        Assert.Contains(">Label</a>", html);
+    }
+
+    [Fact]
+    public void ToHtml_WithAttachmentContext_ResolvesSafeFileUri()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "MarkableNote Attachments");
+        var service = new MarkdownService();
+
+        var html = service.ToHtml(
+            "![Image](@attachment/my%20image.png)",
+            new MarkdownRenderContext(AttachmentsPath: root));
+
+        Assert.Contains("file:///", html);
+        Assert.Contains("my%20image.png", html);
+    }
+
+    [Fact]
+    public void ToHtml_PathTraversalAttachment_IsNotResolvedOutsideRoot()
+    {
+        var service = new MarkdownService();
+
+        var html = service.ToHtml(
+            "[Unsafe](@attachment/../secret.txt)",
+            new MarkdownRenderContext(AttachmentsPath: Path.GetTempPath()));
+
+        Assert.Contains("@attachment/../secret.txt", html);
+        Assert.DoesNotContain("file:///", html);
+    }
+
+    [Fact]
+    public void ToHtml_MermaidFence_KeepsLanguageMarkerForBrowserRenderer()
+    {
+        var html = new MarkdownService().ToHtml("""
+            ```mermaid
+            graph TD
+              A --> B
+            ```
+            """);
+
+        Assert.Contains("class=\"mermaid\"", html);
     }
 }

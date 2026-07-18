@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; img-src 'self' data: file:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none';">
+        content="default-src 'self'; img-src 'self' data: file:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none';">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>MarkableNote Preview</title>
+  <link rel="stylesheet" href="vendor/katex/katex.min.css">
   <style>
     :root {
       --bg: #1e1e1e;
@@ -59,11 +60,41 @@
     }
 
     pre {
+      position: relative;
       background: var(--code-bg);
       padding: 16px;
       border-radius: 6px;
       overflow-x: auto;
       border-left: 3px solid #0078d4;
+    }
+
+    .copy-code {
+      position: absolute;
+      top: 7px;
+      right: 7px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--fg);
+      background: var(--bg);
+      padding: 4px 8px;
+      cursor: pointer;
+      opacity: 0;
+      transition: opacity 120ms ease;
+    }
+
+    pre:hover .copy-code, .copy-code:focus { opacity: 1; }
+
+    .hljs-keyword, .hljs-selector-tag, .hljs-literal { color: #c586c0; }
+    .hljs-string, .hljs-title, .hljs-section { color: #ce9178; }
+    .hljs-number, .hljs-symbol { color: #b5cea8; }
+    .hljs-comment, .hljs-quote { color: #6a9955; }
+    .hljs-built_in, .hljs-type { color: #4ec9b0; }
+
+    .mermaid {
+      display: flex;
+      justify-content: center;
+      overflow-x: auto;
+      margin: 1.4em 0;
     }
 
     pre code {
@@ -125,6 +156,10 @@
 </head>
 <body>
   <div id="content"></div>
+  <script src="vendor/katex/katex.min.js"></script>
+  <script src="vendor/katex/auto-render.min.js"></script>
+  <script src="vendor/highlight/highlight.min.js"></script>
+  <script src="vendor/mermaid/mermaid.min.js"></script>
   <script src="preview.js"></script>
 </body>
 </html>

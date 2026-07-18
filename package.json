@@ -1,20 +1,26 @@
 {
   "name": "markablenote",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "private": true,
+  "description": "A local-first Markdown note editor for Windows, built with .NET and WPF.",
   "scripts": {
-    "build": "dotnet build MarkableNote.slnx",
+    "build": "npm run copy:assets && dotnet build MarkableNote.slnx",
     "copy:monaco": "node scripts/copy-monaco.js",
     "copy:web": "node scripts/copy-web-assets.js",
     "copy:assets": "npm run copy:monaco && npm run copy:web",
-    "start": "dotnet run --project MarkableNote/MarkableNote.csproj",
-    "test": "dotnet test MarkableNote.slnx",
-    "publish:win": "dotnet publish MarkableNote/MarkableNote.csproj -p:PublishProfile=Windows-x64"
+    "start": "npm run copy:assets && dotnet run --project MarkableNote/MarkableNote.csproj",
+    "test": "npm run copy:assets && dotnet test MarkableNote.slnx",
+    "publish:win": "npm run copy:assets && dotnet publish MarkableNote/MarkableNote.csproj -p:PublishProfile=Windows-x64"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "keywords": [
+    "markdown",
+    "notes",
+    "wpf",
+    "dotnet",
+    "notable"
+  ],
+  "author": "Kang Hyewon and MarkableNote contributors",
+  "license": "MIT",
   "type": "commonjs",
   "dependencies": {
     "@highlightjs/cdn-assets": "11.11.1",

@@ -15,4 +15,12 @@ function copyDir(from, to) {
 }
 
 copyDir(src, dest);
-console.log('Monaco Editor assets copied to MarkableNote/Assets/monaco/');
+fs.copyFileSync(
+  path.join(__dirname, '..', 'node_modules', 'monaco-editor', 'LICENSE'),
+  path.join(dest, 'LICENSE')
+);
+fs.copyFileSync(
+  path.join(__dirname, '..', 'node_modules', 'monaco-editor', 'ThirdPartyNotices.txt'),
+  path.join(dest, 'ThirdPartyNotices.txt')
+);
+console.log('Monaco Editor assets and license notices copied to MarkableNote/Assets/monaco/');

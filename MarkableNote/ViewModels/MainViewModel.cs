@@ -17,6 +17,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly ISettingsService _settingsService;
     private readonly IWorkspaceService _workspaceService;
     private readonly IAttachmentService _attachmentService;
+    private readonly IImportExportService _importExportService;
     private readonly IUserPromptService _userPromptService;
 
     private WorkspaceDescriptor? _workspace;
@@ -32,6 +33,10 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _hasOpenWorkspace;
     [ObservableProperty] private bool _isNavigationPaneVisible = true;
     [ObservableProperty] private bool _isNoteListPaneVisible = true;
+    [ObservableProperty] private bool _isZenMode;
+    [ObservableProperty] private int _selectedNoteCount;
+
+    private IReadOnlyList<Note> _selectedNotes = [];
 
     public bool IsWelcomeVisible => !HasOpenWorkspace && !IsLoading;
 
@@ -57,17 +62,20 @@ public sealed partial class MainViewModel : ObservableObject
         ISettingsService settingsService,
         IUserPromptService userPromptService,
         IWorkspaceService? workspaceService = null,
-        IAttachmentService? attachmentService = null)
+        IAttachmentService? attachmentService = null,
+        IImportExportService? importExportService = null)
     {
         Editor = editorViewModel;
         NoteList = noteListViewModel;
         TagTree = tagTreeViewModel;
         Settings = settingsViewModel;
         CommandPalette = commandPaletteViewModel;
+        QuickOpen = new QuickOpenViewModel(new SearchService());
         _noteService = noteService;
         _settingsService = settingsService;
         _workspaceService = workspaceService ?? new WorkspaceService();
         _attachmentService = attachmentService ?? new AttachmentService();
+        _importExportService = importExportService ?? new ImportExportService(noteService, new MarkdownService());
         _userPromptService = userPromptService;
 
         NoteList.PropertyChanged += OnNoteListPropertyChanged;
@@ -88,6 +96,10 @@ public sealed partial class MainViewModel : ObservableObject
 
     public CommandPaletteViewModel CommandPalette { get; }
 
+    public QuickOpenViewModel QuickOpen { get; }
+
+    public bool HasMultipleSelectedNotes => SelectedNoteCount > 1;
+
     public string FavoriteActionLabel =>
         Editor.CurrentNote?.IsFavorited == true ? "★ Fav" : "☆ Fav";
 
@@ -103,6 +115,8 @@ public sealed partial class MainViewModel : ObservableObject
         {
             var settings = await _settingsService.LoadAsync();
             Settings.LoadFrom(settings);
+
+            NoteList.SortMode = Settings.NoteSortMode;
 
             Editor.IsPreviewVisible = Settings.ShowPreview;
             Editor.EditorTheme = Settings.Theme == "light" ? "vs" : "vs-dark";
@@ -146,6 +160,18 @@ public sealed partial class MainViewModel : ObservableObject
 
         Settings.VaultPath = dialog.SelectedPath;
         await LoadWorkspaceAsync(Settings.VaultPath, null);
+        await SaveSettingsAsync();
+    }
+
+    [RelayCommand]
+    public async Task OpenRecentDataDirectoryAsync(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path))
+        {
+            Editor.SetStatus("Recent data directory is no longer available");
+            return;
+        }
+        await LoadWorkspaceAsync(path, null);
         await SaveSettingsAsync();
     }
 
@@ -497,6 +523,94 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
+    public void OpenQuickOpen() => QuickOpen.Open(NoteList.AllNotes);
+
+    public async Task AcceptQuickOpenAsync()
+    {
+        var note = QuickOpen.Accept();
+        if (note is not null)
+            await TryNavigateToNoteAsync(note);
+    }
+
+    public void SetSelectedNotes(IEnumerable<Note> notes)
+    {
+        _selectedNotes = notes.Distinct().ToList();
+        SelectedNoteCount = _selectedNotes.Count;
+    }
+
+    partial void OnSelectedNoteCountChanged(int value) =>
+        OnPropertyChanged(nameof(HasMultipleSelectedNotes));
+
+    [RelayCommand]
+    public async Task BulkToggleFavoriteAsync() =>
+        await PersistBulkMetadataAsync(
+            note => note.IsFavorited,
+            (note, value) => note.IsFavorited = value,
+            "favorites");
+
+    [RelayCommand]
+    public async Task BulkTogglePinAsync() =>
+        await PersistBulkMetadataAsync(
+            note => note.IsPinned,
+            (note, value) => note.IsPinned = value,
+            "pins");
+
+    [RelayCommand]
+    public async Task BulkEditTagsAsync()
+    {
+        if (_selectedNotes.Count < 2 ||
+            !_userPromptService.TryEditTags(_selectedNotes[0], out var tagsText))
+            return;
+
+        var tags = TagInputNormalizer.Normalize(tagsText);
+        foreach (var note in _selectedNotes)
+        {
+            note.Tags = tags.ToList();
+            TrackInternalFileOperation(note.FilePath);
+            await _noteService.SaveNoteAsync(note);
+            ScheduleInternalFileOperationExpiry(note.FilePath);
+        }
+        RefreshOrganizationViews(Editor.CurrentNote?.FilePath);
+        Editor.SetStatus($"Updated tags on {_selectedNotes.Count} notes");
+    }
+
+    [RelayCommand]
+    public void ToggleZenMode() => IsZenMode = !IsZenMode;
+
+    [RelayCommand]
+    public void ToggleAlwaysOnTop() => Settings.AlwaysOnTop = !Settings.AlwaysOnTop;
+
+    public async Task<IReadOnlyList<Note>> ImportMarkdownAsync(
+        IEnumerable<string> paths,
+        CancellationToken ct = default)
+    {
+        if (_workspace is null)
+            return [];
+
+        var imported = await _importExportService.ImportMarkdownAsync(paths, _workspace.NotesPath, ct);
+        foreach (var note in imported)
+            NoteList.UpsertNote(note, selectNote: true);
+        TagTree.LoadFromNotes(NoteList.AllNotes);
+        Editor.SetStatus($"Imported {imported.Count} Markdown note(s)");
+        return imported;
+    }
+
+    public async Task ExportCurrentNoteAsync(
+        string destinationPath,
+        NoteExportFormat format,
+        CancellationToken ct = default)
+    {
+        var note = Editor.CurrentNote ?? throw new InvalidOperationException("No note selected.");
+        if (Editor.IsDirty)
+            await SaveCurrentNoteAsync();
+        var context = _workspace is null
+            ? null
+            : new MarkdownRenderContext(_workspace.NotesPath, _workspace.AttachmentsPath);
+        await _importExportService.ExportAsync(note, destinationPath, format, context, ct);
+        Editor.SetStatus($"Exported {Path.GetFileName(destinationPath)}");
+    }
+
+    [RelayCommand]
     public void ToggleReadOnly()
     {
         Editor.IsReadOnly = !Editor.IsReadOnly;
@@ -531,6 +645,26 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (Editor.CurrentNote is not null)
             Editor.LayoutMode = EditorLayoutMode.Split;
+    }
+
+    private async Task PersistBulkMetadataAsync(
+        Func<Note, bool> read,
+        Action<Note, bool> write,
+        string label)
+    {
+        if (_selectedNotes.Count < 2)
+            return;
+
+        var newValue = !_selectedNotes.All(read);
+        foreach (var note in _selectedNotes)
+        {
+            write(note, newValue);
+            TrackInternalFileOperation(note.FilePath);
+            await _noteService.SaveNoteAsync(note);
+            ScheduleInternalFileOperationExpiry(note.FilePath);
+        }
+        RefreshOrganizationViews(Editor.CurrentNote?.FilePath);
+        Editor.SetStatus($"Updated {label} on {_selectedNotes.Count} notes");
     }
 
     public async Task<string?> ImportAttachmentAsync(
@@ -738,6 +872,7 @@ public sealed partial class MainViewModel : ObservableObject
         Settings.ShowPreview = Editor.IsPreviewVisible;
         Settings.Theme = Editor.EditorTheme == "vs" ? "light" : "dark";
         Settings.LastOpenedNoteId = Editor.CurrentNote?.FilePath ?? Settings.LastOpenedNoteId;
+        Settings.NoteSortMode = NoteList.SortMode;
 
         await _settingsService.SaveAsync(Settings.ToSettings());
     }
@@ -1045,6 +1180,13 @@ public sealed partial class MainViewModel : ObservableObject
             _workspace = workspace;
             Editor.SetPreviewContext(workspace.NotesPath, workspace.AttachmentsPath);
             Settings.VaultPath = workspace.RootPath;
+            var existingRecent = Settings.RecentDataDirectories.FirstOrDefault(path =>
+                path.Equals(workspace.RootPath, StringComparison.OrdinalIgnoreCase));
+            if (existingRecent is not null)
+                Settings.RecentDataDirectories.Remove(existingRecent);
+            Settings.RecentDataDirectories.Insert(0, workspace.RootPath);
+            while (Settings.RecentDataDirectories.Count > 8)
+                Settings.RecentDataDirectories.RemoveAt(Settings.RecentDataDirectories.Count - 1);
             NoteList.LoadNotes(notes, preferredFilePath);
             TagTree.LoadFromNotes(NoteList.AllNotes);
             HasOpenWorkspace = true;
@@ -1282,6 +1424,10 @@ public sealed partial class MainViewModel : ObservableObject
             Editor.EditorTheme = Settings.Theme == "light" ? "vs" : "vs-dark";
             OnPropertyChanged(nameof(ThemeActionLabel));
         }
+
+
+        if (e.PropertyName == nameof(SettingsViewModel.NoteSortMode))
+            NoteList.SortMode = Settings.NoteSortMode;
     }
 
     private void OnEditorPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -1520,6 +1666,24 @@ public sealed partial class MainViewModel : ObservableObject
                 Title = "Toggle Read Only",
                 Description = "Toggle editor read-only mode",
                 Command = ToggleReadOnlyCommand
+            },
+            new CommandPaletteItemViewModel
+            {
+                Title = "Quick Open",
+                Description = "Find and open a note by title, file name, tag, or content",
+                Command = OpenQuickOpenCommand
+            },
+            new CommandPaletteItemViewModel
+            {
+                Title = "Toggle Zen Mode",
+                Description = "Hide navigation, note list, menus, and status bar",
+                Command = ToggleZenModeCommand
+            },
+            new CommandPaletteItemViewModel
+            {
+                Title = "Toggle Always on Top",
+                Description = "Keep the MarkableNote window above other windows",
+                Command = ToggleAlwaysOnTopCommand
             }
         ]);
     }

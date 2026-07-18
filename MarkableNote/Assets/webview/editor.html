@@ -53,6 +53,10 @@
         editor.updateOptions({ readOnly: readOnly });
       };
 
+      window.setFontSize = function(fontSize) {
+        editor.updateOptions({ fontSize: Math.max(10, Math.min(40, fontSize || 14)) });
+      };
+
       window.focusEditor = function() {
         editor.focus();
       };

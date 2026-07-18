@@ -9,7 +9,8 @@
     "copy:web": "node scripts/copy-web-assets.js",
     "copy:assets": "npm run copy:monaco && npm run copy:web",
     "start": "dotnet run --project MarkableNote/MarkableNote.csproj",
-    "test": "dotnet test MarkableNote.slnx"
+    "test": "dotnet test MarkableNote.slnx",
+    "publish:win": "dotnet publish MarkableNote/MarkableNote.csproj -p:PublishProfile=Windows-x64"
   },
   "keywords": [],
   "author": "",

@@ -30,6 +30,11 @@ public sealed partial class NoteListViewModel : ObservableObject
     [ObservableProperty]
     private string _searchQuery = string.Empty;
 
+    [ObservableProperty]
+    private NoteSortMode _sortMode = NoteSortMode.ModifiedDescending;
+
+    public IReadOnlyList<NoteSortMode> SortModes { get; } = Enum.GetValues<NoteSortMode>();
+
     public IReadOnlyList<Note> AllNotes => _allNotes;
 
     public bool HasAnyNotes => _allNotes.Count > 0;
@@ -40,6 +45,8 @@ public sealed partial class NoteListViewModel : ObservableObject
     {
         ApplyCurrentFilter();
     }
+
+    partial void OnSortModeChanged(NoteSortMode value) => ApplyCurrentFilter();
 
     public void LoadNotes(IEnumerable<Note> notes, string? preferredFilePath = null)
     {
@@ -133,15 +140,23 @@ public sealed partial class NoteListViewModel : ObservableObject
         }
 
         var filtered = string.IsNullOrWhiteSpace(SearchQuery)
-            ? candidates
-                .OrderByDescending(n => n.IsPinned)
-                .ThenByDescending(n => n.Modified)
-                .ThenBy(n => n.Title, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(n => n.FilePath, StringComparer.OrdinalIgnoreCase)
-                .ToList()
+            ? Sort(candidates).ToList()
             : _searchService.Search(candidates, SearchQuery, 500).ToList();
 
         ReplaceVisibleNotes(filtered, preferredFilePath);
+    }
+
+    private IOrderedEnumerable<Note> Sort(IEnumerable<Note> notes)
+    {
+        var pinned = notes.OrderByDescending(n => n.IsPinned);
+        return SortMode switch
+        {
+            NoteSortMode.ModifiedAscending => pinned.ThenBy(n => n.Modified),
+            NoteSortMode.TitleAscending => pinned.ThenBy(n => n.Title, StringComparer.OrdinalIgnoreCase),
+            NoteSortMode.TitleDescending => pinned.ThenByDescending(n => n.Title, StringComparer.OrdinalIgnoreCase),
+            NoteSortMode.CreatedDescending => pinned.ThenByDescending(n => n.Created),
+            _ => pinned.ThenByDescending(n => n.Modified)
+        };
     }
 
     private void ReplaceVisibleNotes(IReadOnlyList<Note> notes, string? preferredFilePath = null)

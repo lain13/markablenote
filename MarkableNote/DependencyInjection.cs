@@ -19,6 +19,7 @@ internal static class DependencyInjection
         services.AddSingleton<ISettingsService, SettingsService>();
         services.AddSingleton<IWorkspaceService, WorkspaceService>();
         services.AddSingleton<IAttachmentService, AttachmentService>();
+        services.AddSingleton<IImportExportService, ImportExportService>();
         services.AddSingleton<IUserPromptService, MessageBoxUserPromptService>();
 
         services.AddSingleton<EditorViewModel>();

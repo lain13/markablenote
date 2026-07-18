@@ -205,4 +205,12 @@ public partial class MarkdownPreviewControl : UserControl
         await PreviewWebView.ExecuteScriptAsync(
             $"window.setScrollRatio({Math.Clamp(ratio, 0, 1).ToString(System.Globalization.CultureInfo.InvariantCulture)});");
     }
+
+    public async Task<bool> PrintToPdfAsync(string destinationPath)
+    {
+        if (PreviewWebView.CoreWebView2 is null || !IsPreviewReady)
+            return false;
+
+        return await PreviewWebView.CoreWebView2.PrintToPdfAsync(destinationPath);
+    }
 }

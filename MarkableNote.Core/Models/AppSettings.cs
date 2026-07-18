@@ -19,4 +19,10 @@ public sealed class AppSettings
     public double PreviewWidth { get; set; } = 480;
 
     public string LastOpenedNoteId { get; set; } = string.Empty;
+
+    public List<string> RecentDataDirectories { get; set; } = new();
+
+    public NoteSortMode NoteSortMode { get; set; } = NoteSortMode.ModifiedDescending;
+
+    public bool AlwaysOnTop { get; set; }
 }

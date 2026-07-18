@@ -71,6 +71,27 @@ public partial class MonacoEditorControl : UserControl
         set => SetValue(IsReadOnlyProperty, value);
     }
 
+    public static readonly DependencyProperty EditorFontSizeProperty =
+        DependencyProperty.Register(
+            nameof(EditorFontSize),
+            typeof(double),
+            typeof(MonacoEditorControl),
+            new PropertyMetadata(14d, OnEditorFontSizeChanged));
+
+    public double EditorFontSize
+    {
+        get => (double)GetValue(EditorFontSizeProperty);
+        set => SetValue(EditorFontSizeProperty, value);
+    }
+
+    private static void OnEditorFontSizeChanged(
+        DependencyObject d,
+        DependencyPropertyChangedEventArgs e)
+    {
+        if (d is MonacoEditorControl control && e.NewValue is double size)
+            _ = control.SetFontSizeAsync(size);
+    }
+
     public static readonly DependencyProperty IsEditorReadyProperty =
         DependencyProperty.Register(
             nameof(IsEditorReady),
@@ -322,6 +343,7 @@ public partial class MonacoEditorControl : UserControl
 
         await SetThemeAsync(EditorTheme);
         await SetReadOnlyAsync(IsReadOnly);
+        await SetFontSizeAsync(EditorFontSize);
         await SetContentAsync(Text);
         await FocusEditorAsync();
     }
@@ -439,6 +461,16 @@ public partial class MonacoEditorControl : UserControl
 
         var value = readOnly ? "true" : "false";
         await EditorWebView.ExecuteScriptAsync($"window.setReadOnly({value});");
+    }
+
+    public async Task SetFontSizeAsync(double size)
+    {
+        if (EditorWebView.CoreWebView2 is null)
+            return;
+
+        var safeSize = Math.Clamp(size, 10, 40)
+            .ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await EditorWebView.ExecuteScriptAsync($"window.setFontSize({safeSize});");
     }
 
     public async Task FocusEditorAsync()

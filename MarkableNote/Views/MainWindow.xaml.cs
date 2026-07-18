@@ -6,6 +6,8 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using OpenFileDialog = Microsoft.Win32.OpenFileDialog;
+using SaveFileDialog = Microsoft.Win32.SaveFileDialog;
 
 namespace MarkableNote.Views;
 
@@ -51,7 +53,8 @@ public partial class MainWindow : Window
             return;
 
         if (e.PropertyName is nameof(MainViewModel.IsNavigationPaneVisible) or
-            nameof(MainViewModel.IsNoteListPaneVisible))
+            nameof(MainViewModel.IsNoteListPaneVisible) or
+            nameof(MainViewModel.IsZenMode))
         {
             ApplyPaneLayout(vm);
         }
@@ -74,17 +77,17 @@ public partial class MainWindow : Window
         if (!vm.IsNoteListPaneVisible && NoteListColumn.ActualWidth > 0)
             vm.Settings.NoteListWidth = NoteListColumn.ActualWidth;
 
-        NavigationColumn.Width = vm.IsNavigationPaneVisible
+        NavigationColumn.Width = vm.IsNavigationPaneVisible && !vm.IsZenMode
             ? new GridLength(Math.Max(160, vm.Settings.SidebarWidth))
             : new GridLength(0);
-        NavigationSplitterColumn.Width = vm.IsNavigationPaneVisible
+        NavigationSplitterColumn.Width = vm.IsNavigationPaneVisible && !vm.IsZenMode
             ? new GridLength(5)
             : new GridLength(0);
 
-        NoteListColumn.Width = vm.IsNoteListPaneVisible
+        NoteListColumn.Width = vm.IsNoteListPaneVisible && !vm.IsZenMode
             ? new GridLength(Math.Max(220, vm.Settings.NoteListWidth))
             : new GridLength(0);
-        NoteListSplitterColumn.Width = vm.IsNoteListPaneVisible
+        NoteListSplitterColumn.Width = vm.IsNoteListPaneVisible && !vm.IsZenMode
             ? new GridLength(5)
             : new GridLength(0);
     }
@@ -124,6 +127,71 @@ public partial class MainWindow : Window
             "About MarkableNote",
             MessageBoxButton.OK,
             MessageBoxImage.Information);
+    }
+
+    private void Settings_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm) return;
+        new Dialogs.SettingsDialog { Owner = this, DataContext = vm.Settings }.ShowDialog();
+    }
+
+    private void OpenRecoveryFolder_OnClick(object sender, RoutedEventArgs e) =>
+        CrashRecoveryService.OpenRecoveryDirectory();
+
+    private async void ImportMarkdown_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm) return;
+        var dialog = new OpenFileDialog
+        {
+            Title = "Import Markdown notes",
+            Filter = "Markdown files (*.md)|*.md",
+            Multiselect = true
+        };
+        if (dialog.ShowDialog(this) == true)
+            await vm.ImportMarkdownAsync(dialog.FileNames);
+    }
+
+    private async void ExportMarkdown_OnClick(object sender, RoutedEventArgs e) =>
+        await ExportCurrentNoteAsync(NoteExportFormat.Markdown, "Markdown file (*.md)|*.md", ".md");
+
+    private async void ExportHtml_OnClick(object sender, RoutedEventArgs e) =>
+        await ExportCurrentNoteAsync(NoteExportFormat.Html, "HTML file (*.html)|*.html", ".html");
+
+    private async Task ExportCurrentNoteAsync(NoteExportFormat format, string filter, string extension)
+    {
+        if (DataContext is not MainViewModel vm || vm.Editor.CurrentNote is null) return;
+        var dialog = new SaveFileDialog
+        {
+            Title = "Export note",
+            Filter = filter,
+            DefaultExt = extension,
+            FileName = vm.Editor.CurrentNote.FileName + extension
+        };
+        if (dialog.ShowDialog(this) == true)
+            await vm.ExportCurrentNoteAsync(dialog.FileName, format);
+    }
+
+    private async void ExportPdf_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm || vm.Editor.CurrentNote is null) return;
+        var dialog = new SaveFileDialog
+        {
+            Title = "Export note as PDF",
+            Filter = "PDF file (*.pdf)|*.pdf",
+            DefaultExt = ".pdf",
+            FileName = vm.Editor.CurrentNote.FileName + ".pdf"
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        if (await PreviewControl.PrintToPdfAsync(dialog.FileName))
+            vm.Editor.SetStatus($"Exported {System.IO.Path.GetFileName(dialog.FileName)}");
+        else
+            vm.Editor.SetStatus("PDF export is unavailable until preview is ready");
+    }
+
+    private void NotesListBox_OnSelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (DataContext is MainViewModel vm)
+            vm.SetSelectedNotes(NotesListBox.SelectedItems.OfType<Note>());
     }
 
     private async void Editor_OnAttachmentReceived(
@@ -183,6 +251,18 @@ public partial class MainWindow : Window
     {
         if (DataContext is not MainViewModel vm)
             return;
+
+        // Command palette takes keyboard priority when open.
+        if (vm.QuickOpen.IsOpen)
+        {
+            switch (e.Key)
+            {
+                case Key.Escape: vm.QuickOpen.Close(); e.Handled = true; return;
+                case Key.Enter: await vm.AcceptQuickOpenAsync(); e.Handled = true; return;
+                case Key.Down: vm.QuickOpen.MoveSelection(1); e.Handled = true; return;
+                case Key.Up: vm.QuickOpen.MoveSelection(-1); e.Handled = true; return;
+            }
+        }
 
         // Command palette takes keyboard priority when open.
         if (vm.CommandPalette.IsOpen)
@@ -249,7 +329,9 @@ public partial class MainWindow : Window
                     break;
 
                 case Key.P:
-                    vm.TogglePreview();
+                    vm.OpenQuickOpen();
+                    QuickOpenSearchBox.Focus();
+                    QuickOpenSearchBox.SelectAll();
                     e.Handled = true;
                     break;
 
@@ -268,6 +350,10 @@ public partial class MainWindow : Window
         {
             switch (e.Key)
             {
+                case Key.F11:
+                    vm.ToggleZenMode();
+                    e.Handled = true;
+                    break;
                 case Key.F2:
                     await vm.RenameCurrentNoteAsync();
                     e.Handled = true;

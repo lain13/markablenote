@@ -38,6 +38,8 @@ public sealed class Phase3WebAssetTests
         Assert.Contains("insertText", editor);
         Assert.Contains("scrollChanged", editor);
         Assert.Contains("linkActivated", preview);
+        Assert.Contains("taskToggled", preview);
+        Assert.Contains("data-task-index", preview);
         Assert.Contains("setScrollRatio", preview);
         Assert.Contains("renderMathInElement", preview);
         Assert.Contains("mermaid.run", preview);

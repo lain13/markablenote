@@ -217,6 +217,14 @@ public partial class MainWindow : Window
             await vm.ActivatePreviewLinkAsync(e.Target);
     }
 
+    private async void Preview_OnTaskToggled(
+        object? sender,
+        TaskToggledEventArgs e)
+    {
+        if (DataContext is MainViewModel vm)
+            await vm.SetTaskCheckedAsync(e.Index, e.IsChecked);
+    }
+
     private async void Editor_OnScrollRatioChanged(
         object? sender,
         ScrollRatioChangedEventArgs e)

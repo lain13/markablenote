@@ -8,5 +8,7 @@ public interface IMarkdownService
 
     string ToHtml(string markdown, MarkdownRenderContext? context);
 
+    string SetTaskChecked(string markdown, int taskIndex, bool isChecked);
+
     string WrapInPreviewTemplate(string html, string theme = "dark");
 }

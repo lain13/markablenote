@@ -193,6 +193,40 @@ public sealed partial class MainViewModel : ObservableObject
         await SaveCurrentNoteWithConflictResolutionAsync("Saved");
     }
 
+    public async Task SetTaskCheckedAsync(int taskIndex, bool isChecked)
+    {
+        if (Editor.CurrentNote is null || !Editor.CanSaveCurrentNote)
+        {
+            Editor.SetStatus("No writable note selected");
+            Editor.RefreshPreview();
+            return;
+        }
+
+        if (Editor.IsReadOnly)
+        {
+            Editor.SetStatus("Read-only mode: task was not changed");
+            Editor.RefreshPreview();
+            return;
+        }
+
+        if (Editor.HasExternalConflict)
+        {
+            Editor.SetStatus("External conflict: resolve it before changing tasks");
+            Editor.RefreshPreview();
+            return;
+        }
+
+        if (!Editor.TrySetTaskChecked(taskIndex, isChecked))
+        {
+            Editor.SetStatus("Task is no longer available");
+            Editor.RefreshPreview();
+            return;
+        }
+
+        await SaveCurrentNoteWithConflictResolutionAsync(
+            isChecked ? "Task completed" : "Task reopened");
+    }
+
     [RelayCommand]
     public async Task ToggleFavoriteAsync()
     {

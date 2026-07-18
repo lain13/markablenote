@@ -442,6 +442,7 @@
                                                              PreviewTheme="{Binding Editor.PreviewTheme, Mode=OneWay}"
                                                              IsPreviewReady="{Binding Editor.IsPreviewReady, Mode=TwoWay}"
                                                              LinkActivated="Preview_OnLinkActivated"
+                                                             TaskToggled="Preview_OnTaskToggled"
                                                              ScrollRatioChanged="Preview_OnScrollRatioChanged" />
 
                             <StackPanel Width="360"

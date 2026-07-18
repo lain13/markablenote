@@ -10,6 +10,7 @@ namespace MarkableNote.Controls;
 public partial class MarkdownPreviewControl : UserControl
 {
     public event EventHandler<LinkActivatedEventArgs>? LinkActivated;
+    public event EventHandler<TaskToggledEventArgs>? TaskToggled;
     public event EventHandler<ScrollRatioChangedEventArgs>? ScrollRatioChanged;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -152,6 +153,15 @@ public partial class MarkdownPreviewControl : UserControl
                 var link = JsonSerializer.Deserialize<LinkActivatedMessage>(json, JsonOptions);
                 if (link is not null)
                     LinkActivated?.Invoke(this, new LinkActivatedEventArgs(link.Target));
+                break;
+            case "taskToggled":
+                var task = JsonSerializer.Deserialize<TaskToggledMessage>(json, JsonOptions);
+                if (task is not null && task.Index >= 0)
+                {
+                    TaskToggled?.Invoke(
+                        this,
+                        new TaskToggledEventArgs(task.Index, task.IsChecked));
+                }
                 break;
             case "scrollChanged":
                 var scroll = JsonSerializer.Deserialize<ScrollRatioMessage>(json, JsonOptions);

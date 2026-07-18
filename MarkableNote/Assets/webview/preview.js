@@ -87,6 +87,19 @@ window.setScrollRatio = function(ratio) {
 };
 
 content.addEventListener('click', event => {
+  const task = event.target.closest('input[type="checkbox"][data-task-index]');
+  if (task) {
+    const index = Number.parseInt(task.dataset.taskIndex, 10);
+    if (Number.isInteger(index) && index >= 0) {
+      window.chrome.webview.postMessage({
+        type: 'taskToggled',
+        index,
+        isChecked: task.checked
+      });
+    }
+    return;
+  }
+
   const anchor = event.target.closest('a');
   if (!anchor) return;
   const target = anchor.getAttribute('href') || '';

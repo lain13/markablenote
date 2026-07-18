@@ -84,4 +84,45 @@ public class MarkdownServiceTests
 
         Assert.Contains("class=\"mermaid\"", html);
     }
+
+    [Fact]
+    public void ToHtml_TaskLists_AddsInteractiveTaskIndexes()
+    {
+        var html = new MarkdownService().ToHtml("- [ ] First\n- [x] Second");
+
+        Assert.Contains("data-task-index=\"0\"", html);
+        Assert.Contains("data-task-index=\"1\"", html);
+        Assert.Contains("aria-label=\"Toggle task\"", html);
+        Assert.DoesNotContain("disabled", html, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void SetTaskChecked_UpdatesOnlySelectedRenderedTask()
+    {
+        const string markdown = """
+            - [ ] First
+
+            ```text
+            - [ ] Example only
+            ```
+
+            - [ ] Second
+            """;
+
+        var updated = new MarkdownService().SetTaskChecked(markdown, 1, true);
+
+        Assert.Contains("- [ ] First", updated);
+        Assert.Contains("- [ ] Example only", updated);
+        Assert.Contains("- [x] Second", updated);
+    }
+
+    [Fact]
+    public void SetTaskChecked_WithInvalidIndex_DoesNotChangeMarkdown()
+    {
+        const string markdown = "- [ ] Only";
+
+        var updated = new MarkdownService().SetTaskChecked(markdown, 3, true);
+
+        Assert.Equal(markdown, updated);
+    }
 }

@@ -55,6 +55,15 @@ internal sealed class LinkActivatedMessage : WebViewMessage
     public string Target { get; set; } = string.Empty;
 }
 
+internal sealed class TaskToggledMessage : WebViewMessage
+{
+    [JsonPropertyName("index")]
+    public int Index { get; set; }
+
+    [JsonPropertyName("isChecked")]
+    public bool IsChecked { get; set; }
+}
+
 internal sealed class CopyRequestedMessage : WebViewMessage
 {
     [JsonPropertyName("text")]

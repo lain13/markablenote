@@ -186,6 +186,20 @@ public sealed partial class EditorViewModel : ObservableObject
         RefreshPreview(CurrentContent);
     }
 
+    public bool TrySetTaskChecked(int taskIndex, bool isChecked)
+    {
+        var updated = _markdownService.SetTaskChecked(
+            CurrentContent,
+            taskIndex,
+            isChecked);
+
+        if (updated.Equals(CurrentContent, StringComparison.Ordinal))
+            return false;
+
+        CurrentContent = updated;
+        return true;
+    }
+
     private void RefreshPreview(string markdown)
     {
         PreviewHtml = _markdownService.ToHtml(markdown, _renderContext);

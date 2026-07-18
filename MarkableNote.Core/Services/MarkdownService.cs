@@ -2,6 +2,8 @@ using MarkableNote.Core.Models;
 using MarkableNote.Core.Services.Interfaces;
 using Markdig;
 using Markdig.Extensions.AutoIdentifiers;
+using Markdig.Extensions.TaskLists;
+using Markdig.Syntax;
 using System.Net;
 using System.Text.RegularExpressions;
 
@@ -14,6 +16,12 @@ public sealed class MarkdownService : IMarkdownService
         RegexOptions.Compiled);
     private static readonly Regex AttachmentAttributePattern = new(
         @"(?<attribute>href|src)=(?<quote>[\""'])(?<url>@attachment/(?<path>[^\""']+))\k<quote>",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex TaskCheckboxHtmlPattern = new(
+        @"<input(?<attributes>[^>]*\btype\s*=\s*[\""']checkbox[\""'][^>]*)>",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex DisabledHtmlAttributePattern = new(
+        @"\s+disabled(?:\s*=\s*(?:[\""']disabled[\""']|disabled))?",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private readonly MarkdownPipeline _pipeline;
 
@@ -49,7 +57,7 @@ public sealed class MarkdownService : IMarkdownService
             return $"[{label}](@note/{target})";
         });
 
-        var html = Markdown.ToHtml(expanded, _pipeline);
+        var html = AddTaskCheckboxMetadata(Markdown.ToHtml(expanded, _pipeline));
         if (string.IsNullOrWhiteSpace(context?.AttachmentsPath))
             return html;
 
@@ -72,6 +80,47 @@ public sealed class MarkdownService : IMarkdownService
 
             var uri = new Uri(resolved).AbsoluteUri;
             return $"{match.Groups["attribute"].Value}={match.Groups["quote"].Value}{uri}{match.Groups["quote"].Value}";
+        });
+    }
+
+    public string SetTaskChecked(string markdown, int taskIndex, bool isChecked)
+    {
+        if (string.IsNullOrEmpty(markdown) || taskIndex < 0)
+            return markdown;
+
+        var task = Markdown.Parse(markdown, _pipeline)
+            .Descendants<TaskList>()
+            .ElementAtOrDefault(taskIndex);
+
+        if (task is null || task.Checked == isChecked)
+            return markdown;
+
+        var markerStart = task.Span.Start;
+        if (markerStart < 0 || markerStart + 2 >= markdown.Length ||
+            markdown[markerStart] != '[' || markdown[markerStart + 2] != ']')
+        {
+            return markdown;
+        }
+
+        var replacement = isChecked ? 'x' : ' ';
+        return markdown[..(markerStart + 1)] +
+               replacement +
+               markdown[(markerStart + 2)..];
+    }
+
+    private static string AddTaskCheckboxMetadata(string html)
+    {
+        var taskIndex = 0;
+        return TaskCheckboxHtmlPattern.Replace(html, match =>
+        {
+            var attributes = match.Groups["attributes"].Value;
+            attributes = DisabledHtmlAttributePattern.Replace(attributes, string.Empty);
+            attributes = attributes.TrimEnd();
+
+            if (attributes.EndsWith('/'))
+                attributes = attributes[..^1].TrimEnd();
+
+            return $"<input{attributes} data-task-index=\"{taskIndex++}\" aria-label=\"Toggle task\">";
         });
     }
 

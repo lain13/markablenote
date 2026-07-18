@@ -67,6 +67,59 @@ public sealed class Phase3InteractionTests
         }
     }
 
+    [Fact]
+    public async Task SetTaskChecked_FromPreview_PersistsThroughSafeSavePath()
+    {
+        var root = CreateTemporaryDirectory();
+        try
+        {
+            var notesPath = Path.Combine(root, "notes");
+            Directory.CreateDirectory(notesPath);
+            var notePath = Path.Combine(notesPath, "Tasks.md");
+            await File.WriteAllTextAsync(
+                notePath,
+                "- [ ] Ship the release",
+                TestContext.Current.CancellationToken);
+
+            using var fixture = new MainFixture(new AppSettings { VaultPath = root });
+            await fixture.Main.InitializeAsync();
+
+            await fixture.Main.SetTaskCheckedAsync(0, true);
+
+            var saved = await File.ReadAllTextAsync(
+                notePath,
+                TestContext.Current.CancellationToken);
+            Assert.Contains("- [x] Ship the release", saved);
+            Assert.False(fixture.Main.Editor.IsDirty);
+            Assert.Equal("Task completed", fixture.Main.Editor.StatusMessage);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task SetTaskChecked_InReadOnlyMode_DoesNotModifyContent()
+    {
+        using var fixture = new MainFixture(new AppSettings());
+        var note = new Note
+        {
+            FilePath = "Tasks.md",
+            Title = "Tasks",
+            Body = "- [ ] Keep unchanged"
+        };
+        fixture.Main.Editor.LoadNote(note);
+        fixture.Main.Editor.IsReadOnly = true;
+
+        await fixture.Main.SetTaskCheckedAsync(0, true);
+
+        Assert.Equal("- [ ] Keep unchanged", fixture.Main.Editor.CurrentContent);
+        Assert.Equal(
+            "Read-only mode: task was not changed",
+            fixture.Main.Editor.StatusMessage);
+    }
+
     private static string CreateTemporaryDirectory()
     {
         var path = Path.Combine(

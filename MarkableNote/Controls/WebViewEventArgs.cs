@@ -19,3 +19,9 @@ public sealed class LinkActivatedEventArgs(string target) : EventArgs
 {
     public string Target { get; } = target;
 }
+
+public sealed class TaskToggledEventArgs(int index, bool isChecked) : EventArgs
+{
+    public int Index { get; } = index;
+    public bool IsChecked { get; } = isChecked;
+}

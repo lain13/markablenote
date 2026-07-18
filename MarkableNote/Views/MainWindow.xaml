@@ -170,7 +170,8 @@
                 </DockPanel>
             </Border>
 
-            <Grid>
+            <Grid x:Name="WorkspaceShell"
+                  Visibility="{Binding HasOpenWorkspace, Converter={StaticResource BoolToVisibilityConverter}}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition x:Name="NavigationColumn" Width="220" MinWidth="0" />
                     <ColumnDefinition x:Name="NavigationSplitterColumn" Width="5" />
@@ -485,7 +486,8 @@
             </StackPanel>
         </Border>
 
-        <!-- First-run state leaves the menu and toolbar visible. -->
+        <!-- Keep WebView2 out of the visual surface during onboarding. WebView2
+             uses a native child window and otherwise renders over this WPF layer. -->
         <Border Margin="0,72,0,24"
                 Background="{DynamicResource Brush.Background}"
                 Visibility="{Binding IsWelcomeVisible, Converter={StaticResource BoolToVisibilityConverter}}">

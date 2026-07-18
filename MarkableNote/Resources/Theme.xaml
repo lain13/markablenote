@@ -75,7 +75,9 @@
         </Setter>
     </Style>
 
-    <Style x:Key="IconButton" TargetType="Button">
+    <Style x:Key="IconButton"
+           TargetType="Button"
+           BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
         <Setter Property="FontSize" Value="15" />
         <Setter Property="MinWidth" Value="32" />
@@ -83,7 +85,9 @@
         <Setter Property="Padding" Value="6" />
     </Style>
 
-    <Style x:Key="AccentButton" TargetType="Button">
+    <Style x:Key="AccentButton"
+           TargetType="Button"
+           BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="{DynamicResource Brush.Accent}" />
         <Setter Property="Foreground" Value="White" />
         <Setter Property="Padding" Value="16,8" />

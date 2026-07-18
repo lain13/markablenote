@@ -45,6 +45,50 @@ public sealed class MainWindowXamlTests
     }
 
     [Fact]
+    public void FirstRun_CollapsesNativeWebViewWorkspaceBehindWelcomeScreen()
+    {
+        var filePath = Path.Combine(GetProjectDirectory(), "Views", "MainWindow.xaml");
+        var document = XDocument.Load(filePath);
+        var xamlNamespace = XName.Get(
+            "Name",
+            "http://schemas.microsoft.com/winfx/2006/xaml");
+
+        var workspace = Assert.Single(document.Descendants(), element =>
+            (string?)element.Attribute(xamlNamespace) == "WorkspaceShell");
+
+        Assert.Equal(
+            "{Binding HasOpenWorkspace, Converter={StaticResource BoolToVisibilityConverter}}",
+            (string?)workspace.Attribute("Visibility"));
+        Assert.Contains(
+            workspace.Descendants(),
+            element => element.Name.LocalName == "MonacoEditorControl");
+        Assert.Contains(
+            workspace.Descendants(),
+            element => element.Name.LocalName == "MarkdownPreviewControl");
+    }
+
+    [Fact]
+    public void ExplicitButtonStyles_InheritSharedControlTemplate()
+    {
+        var filePath = Path.Combine(GetProjectDirectory(), "Resources", "Theme.xaml");
+        var document = XDocument.Load(filePath);
+        var xamlKey = XName.Get(
+            "Key",
+            "http://schemas.microsoft.com/winfx/2006/xaml");
+
+        foreach (var styleName in new[] { "IconButton", "AccentButton" })
+        {
+            var style = Assert.Single(document.Descendants(), element =>
+                element.Name.LocalName == "Style" &&
+                (string?)element.Attribute(xamlKey) == styleName);
+
+            Assert.Equal(
+                "{StaticResource {x:Type Button}}",
+                (string?)style.Attribute("BasedOn"));
+        }
+    }
+
+    [Fact]
     public void CollectionCountBindings_AreExplicitlyOneWay()
     {
         var projectDirectory = GetProjectDirectory();

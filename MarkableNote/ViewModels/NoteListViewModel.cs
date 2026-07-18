@@ -1,5 +1,4 @@
 using CommunityToolkit.Mvvm.ComponentModel;
-using MarkableNote.Core.Helpers;
 using MarkableNote.Core.Models;
 using MarkableNote.Core.Services.Interfaces;
 using System.Collections.ObjectModel;
@@ -62,17 +61,14 @@ public sealed partial class NoteListViewModel : ObservableObject
         ApplyCurrentFilter(preferredFilePath ?? SelectedNote?.FilePath);
     }
 
-    public void RemoveNote(Note note)
+    public void RemoveNote(Note note, string? preferredFilePath = null)
     {
         _allNotes.Remove(note);
-        ApplyCurrentFilter();
+        ApplyCurrentFilter(preferredFilePath);
     }
 
     public void UpsertNote(Note note, bool selectNote = false)
     {
-        if (FileSystemWatcherHelper.IsInsideTrash(note.FilePath))
-            return;
-
         var existingIndex = _allNotes.FindIndex(n =>
             n.FilePath.Equals(note.FilePath, StringComparison.OrdinalIgnoreCase));
 
@@ -107,14 +103,15 @@ public sealed partial class NoteListViewModel : ObservableObject
 
         if (_activeTag is not null)
         {
-            if (_activeTag.FullPath.Equals(TagTreeViewModel.FavoritesPath, StringComparison.OrdinalIgnoreCase))
-            {
-                candidates = candidates.Where(n => n.IsFavorited);
-            }
-            else if (!_activeTag.FullPath.Equals(TagTreeViewModel.AllNotesPath, StringComparison.OrdinalIgnoreCase) &&
-                     !_activeTag.FullPath.Equals(TagTreeViewModel.TagsRootPath, StringComparison.OrdinalIgnoreCase))
+            if (!_activeTag.IsNavigationItem)
             {
                 candidates = _tagService.GetNotesByTag(candidates, _activeTag.FullPath);
+            }
+            else if (_activeTag.FullPath.Equals(
+                         TagTreeViewModel.FavoritesPath,
+                         StringComparison.OrdinalIgnoreCase))
+            {
+                candidates = candidates.Where(n => n.IsFavorited);
             }
         }
 

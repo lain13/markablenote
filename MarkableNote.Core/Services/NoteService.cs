@@ -10,6 +10,12 @@ public sealed class NoteService : INoteService
     private static readonly UTF8Encoding Utf8WithoutBom = new(false);
     private static readonly TimeSpan WatcherDebounceInterval =
         TimeSpan.FromMilliseconds(250);
+    private readonly IRecycleBinService _recycleBinService;
+
+    public NoteService(IRecycleBinService recycleBinService)
+    {
+        _recycleBinService = recycleBinService;
+    }
 
     public async Task<IReadOnlyList<Note>> LoadAllNotesAsync(
         string vaultPath, CancellationToken ct = default)
@@ -17,9 +23,10 @@ public sealed class NoteService : INoteService
         if (!Directory.Exists(vaultPath))
             throw new DirectoryNotFoundException($"Vault not found: {vaultPath}");
 
+        ct.ThrowIfCancellationRequested();
+
         var files = Directory.GetFiles(vaultPath, "*.md",
                 SearchOption.AllDirectories)
-            .Where(f => !FileSystemWatcherHelper.IsInsideTrash(f))
             .ToArray();
 
         var notes = new List<Note>(files.Length);
@@ -29,6 +36,10 @@ public sealed class NoteService : INoteService
             try
             {
                 notes.Add(await LoadNoteAsync(file, ct));
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
             }
             catch
             {
@@ -211,20 +222,28 @@ public sealed class NoteService : INoteService
 
     public async Task DeleteNoteAsync(Note note, CancellationToken ct = default)
     {
-        var trashPath = Path.Combine(
-            Path.GetDirectoryName(note.FilePath)!,
-            FileSystemWatcherHelper.TrashFolderName);
+        ArgumentNullException.ThrowIfNull(note);
 
-        Directory.CreateDirectory(trashPath);
+        if (string.IsNullOrWhiteSpace(note.FilePath))
+            throw new InvalidOperationException("Note has no file path.");
 
-        var dest = Path.Combine(trashPath, Path.GetFileName(note.FilePath));
+        var targetPath = Path.GetFullPath(note.FilePath);
 
-        if (File.Exists(dest))
-            dest = Path.Combine(trashPath,
-                $"{Path.GetFileNameWithoutExtension(note.FilePath)}" +
-                $"_{DateTime.UtcNow:yyyyMMddHHmmss}.md");
+        if (!note.HasFileSnapshot)
+        {
+            throw new NoteConflictException(
+                "The note has no verified file snapshot.",
+                targetPath);
+        }
 
-        await Task.Run(() => File.Move(note.FilePath, dest), ct);
+        await EnsureExpectedFileStateAsync(
+            note,
+            targetPath,
+            overwriteExternalChanges: false,
+            ct);
+
+        ct.ThrowIfCancellationRequested();
+        await _recycleBinService.MoveFileToRecycleBinAsync(targetPath, ct);
     }
 
     public async Task<Note> DuplicateNoteAsync(
@@ -315,33 +334,28 @@ public sealed class NoteService : INoteService
 
         watcher.Changed += (_, e) =>
         {
-            if (!FileSystemWatcherHelper.IsInsideTrash(e.FullPath) &&
-                debouncer.ShouldProcess($"changed:{e.FullPath}"))
+            if (debouncer.ShouldProcess($"changed:{e.FullPath}"))
             {
                 onChanged(e.FullPath);
             }
         };
         watcher.Created += (_, e) =>
         {
-            if (!FileSystemWatcherHelper.IsInsideTrash(e.FullPath) &&
-                debouncer.ShouldProcess($"changed:{e.FullPath}"))
+            if (debouncer.ShouldProcess($"changed:{e.FullPath}"))
             {
                 onChanged(e.FullPath);
             }
         };
         watcher.Deleted += (_, e) =>
         {
-            if (!FileSystemWatcherHelper.IsInsideTrash(e.FullPath) &&
-                debouncer.ShouldProcess($"deleted:{e.FullPath}"))
+            if (debouncer.ShouldProcess($"deleted:{e.FullPath}"))
             {
                 onDeleted(e.FullPath);
             }
         };
         watcher.Renamed += (_, e) =>
         {
-            if (!FileSystemWatcherHelper.IsInsideTrash(e.OldFullPath) &&
-                !FileSystemWatcherHelper.IsInsideTrash(e.FullPath) &&
-                debouncer.ShouldProcess($"renamed:{e.OldFullPath}|{e.FullPath}"))
+            if (debouncer.ShouldProcess($"renamed:{e.OldFullPath}|{e.FullPath}"))
             {
                 onRenamed(e.OldFullPath, e.FullPath);
             }

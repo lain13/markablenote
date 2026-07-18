@@ -11,6 +11,7 @@ internal static class DependencyInjection
     internal static IServiceCollection AddMarkableNoteServices(
         this IServiceCollection services)
     {
+        services.AddSingleton<IRecycleBinService, WindowsRecycleBinService>();
         services.AddSingleton<INoteService, NoteService>();
         services.AddSingleton<ITagService, TagService>();
         services.AddSingleton<IMarkdownService, MarkdownService>();

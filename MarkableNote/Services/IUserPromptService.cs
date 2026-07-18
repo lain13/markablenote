@@ -29,5 +29,11 @@ public interface IUserPromptService
         Note currentNote,
         bool canSave);
 
+    bool ConfirmMoveToRecycleBin(Note currentNote);
+
+    DirtyNoteNavigationChoice ConfirmDirtyNoteDeletion(
+        Note currentNote,
+        bool canSave);
+
     bool TryEditTags(Note currentNote, out string tagsText);
 }

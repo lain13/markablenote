@@ -1,24 +1,5 @@
 namespace MarkableNote.Core.Helpers;
 
-public static class FileSystemWatcherHelper
-{
-    public const string TrashFolderName = ".trash";
-
-    public static bool IsInsideTrash(string? path)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-            return false;
-
-        return path
-            .Split(
-                [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
-                StringSplitOptions.RemoveEmptyEntries)
-            .Any(segment => segment.Equals(
-                TrashFolderName,
-                StringComparison.OrdinalIgnoreCase));
-    }
-}
-
 public sealed class PathEventDebouncer
 {
     private readonly TimeSpan _interval;

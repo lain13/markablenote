@@ -22,6 +22,8 @@ public sealed class SettingsService : ISettingsService
 
     public async Task<AppSettings> LoadAsync(CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
+
         var path = GetSettingsFilePath();
 
         if (!File.Exists(path))
@@ -31,6 +33,10 @@ public sealed class SettingsService : ISettingsService
         {
             var json = await File.ReadAllTextAsync(path, ct);
             return JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
         }
         catch
         {

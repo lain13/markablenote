@@ -35,25 +35,31 @@ public sealed partial class TagTreeViewModel : ObservableObject
         RootTags.Add(new Tag
         {
             FullPath = AllNotesPath,
-            NoteCount = noteList.Count
+            NoteCount = noteList.Count,
+            IsNavigationItem = true
         });
 
         RootTags.Add(new Tag
         {
             FullPath = FavoritesPath,
-            NoteCount = noteList.Count(n => n.IsFavorited)
+            NoteCount = noteList.Count(n => n.IsFavorited),
+            IsNavigationItem = true
         });
 
         RootTags.Add(new Tag
         {
             FullPath = TagsRootPath,
             NoteCount = noteList.Count,
-            Children = actualTagRoots
+            Children = actualTagRoots,
+            IsNavigationItem = true
         });
 
         var matchingSelection = previousSelection is null
             ? null
-            : FindByPath(RootTags, previousSelection.FullPath);
+            : FindByPath(
+                RootTags,
+                previousSelection.FullPath,
+                previousSelection.IsNavigationItem);
 
         // If an edit removes the final occurrence of the active tag, retain the
         // filter object until the user chooses another navigation item. This
@@ -63,28 +69,35 @@ public sealed partial class TagTreeViewModel : ObservableObject
 
     public void SelectAllNotes()
     {
-        SelectedTag = FindByPath(RootTags, AllNotesPath);
+        SelectedTag = FindByPath(RootTags, AllNotesPath, isNavigationItem: true);
     }
 
     public bool IsAllNotesSelected =>
+        SelectedTag?.IsNavigationItem == true &&
         SelectedTag?.FullPath.Equals(AllNotesPath, StringComparison.OrdinalIgnoreCase) == true;
 
     public bool IsFavoritesSelected =>
+        SelectedTag?.IsNavigationItem == true &&
         SelectedTag?.FullPath.Equals(FavoritesPath, StringComparison.OrdinalIgnoreCase) == true;
 
     public bool IsTagsRootSelected =>
+        SelectedTag?.IsNavigationItem == true &&
         SelectedTag?.FullPath.Equals(TagsRootPath, StringComparison.OrdinalIgnoreCase) == true;
 
     private static Tag? FindByPath(
         IEnumerable<Tag> tags,
-        string fullPath)
+        string fullPath,
+        bool isNavigationItem)
     {
         foreach (var tag in tags)
         {
-            if (tag.FullPath.Equals(fullPath, StringComparison.OrdinalIgnoreCase))
+            if (tag.IsNavigationItem == isNavigationItem &&
+                tag.FullPath.Equals(fullPath, StringComparison.OrdinalIgnoreCase))
+            {
                 return tag;
+            }
 
-            var child = FindByPath(tag.Children, fullPath);
+            var child = FindByPath(tag.Children, fullPath, isNavigationItem);
             if (child is not null)
                 return child;
         }

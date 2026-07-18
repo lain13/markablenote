@@ -84,6 +84,40 @@ public sealed class MessageBoxUserPromptService : IUserPromptService
         };
     }
 
+    public bool ConfirmMoveToRecycleBin(Note currentNote)
+    {
+        var result = MessageBox.Show(
+            $"Move '{currentNote.Title}' to the Windows Recycle Bin?",
+            "Delete Note",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+
+        return result == MessageBoxResult.Yes;
+    }
+
+    public DirtyNoteNavigationChoice ConfirmDirtyNoteDeletion(
+        Note currentNote,
+        bool canSave)
+    {
+        if (!canSave)
+            return DirtyNoteNavigationChoice.Cancel;
+
+        var result = MessageBox.Show(
+            $"Save changes to '{currentNote.Title}' before moving it to the " +
+            "Windows Recycle Bin?\n\n" +
+            "Yes: Save   No: Discard   Cancel: Do not delete",
+            "Unsaved Changes",
+            MessageBoxButton.YesNoCancel,
+            MessageBoxImage.Warning);
+
+        return result switch
+        {
+            MessageBoxResult.Yes => DirtyNoteNavigationChoice.Save,
+            MessageBoxResult.No => DirtyNoteNavigationChoice.Discard,
+            _ => DirtyNoteNavigationChoice.Cancel
+        };
+    }
+
     public bool TryEditTags(Note currentNote, out string tagsText)
     {
         var dialog = new Views.Dialogs.EditTagsDialog(currentNote.Tags)

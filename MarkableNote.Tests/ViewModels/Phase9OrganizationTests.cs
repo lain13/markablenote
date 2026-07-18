@@ -3,6 +3,7 @@ using MarkableNote.Core.Models;
 using MarkableNote.Core.Services;
 using MarkableNote.Core.Services.Interfaces;
 using MarkableNote.Services;
+using MarkableNote.Tests.Helpers;
 using MarkableNote.ViewModels;
 
 namespace MarkableNote.Tests.ViewModels;
@@ -284,7 +285,7 @@ public sealed class Phase9OrganizationTests
             System.IO.Directory.CreateDirectory(directory);
 
             var ct = TestContext.Current.CancellationToken;
-            var noteService = new NoteService();
+            var noteService = new NoteService(new FakeRecycleBinService());
             Note noteA;
 
             if (withUnknownField)
@@ -390,6 +391,12 @@ public sealed class Phase9OrganizationTests
             Note currentNote,
             bool canSave) => DuplicationChoice;
 
+        public bool ConfirmMoveToRecycleBin(Note currentNote) => true;
+
+        public DirtyNoteNavigationChoice ConfirmDirtyNoteDeletion(
+            Note currentNote,
+            bool canSave) => NavigationChoice;
+
         public bool TryEditTags(Note currentNote, out string tagsText)
         {
             tagsText = TagsText;
@@ -449,5 +456,60 @@ public sealed class NoteListOrganizationTests
         viewModel.SearchQuery = "target";
 
         Assert.Same(relevant, viewModel.Notes[0]);
+    }
+
+    [Fact]
+    public void UserTagNamedFavorites_DoesNotActivateFavoritesNavigationFilter()
+    {
+        var tagged = new Note
+        {
+            FilePath = "tagged.md",
+            Title = "Tagged",
+            Tags = [TagTreeViewModel.FavoritesPath]
+        };
+        var favorited = new Note
+        {
+            FilePath = "favorited.md",
+            Title = "Favorited",
+            Tags = ["Other"],
+            IsFavorited = true
+        };
+        var tagService = new TagService();
+        var userTag = Assert.Single(
+            tagService.BuildTagTree([tagged, favorited]),
+            tag => tag.FullPath == TagTreeViewModel.FavoritesPath);
+        var viewModel = new NoteListViewModel(tagService, new SearchService());
+        viewModel.LoadNotes([tagged, favorited]);
+
+        viewModel.ApplyTagFilter(userTag);
+
+        Assert.Same(tagged, Assert.Single(viewModel.Notes));
+    }
+
+    [Fact]
+    public void ReloadingTagTree_PreservesUserTagThatMatchesNavigationName()
+    {
+        var note = new Note
+        {
+            FilePath = "tagged.md",
+            Title = "Tagged",
+            Tags = [TagTreeViewModel.FavoritesPath]
+        };
+        var viewModel = new TagTreeViewModel(new TagService());
+        viewModel.LoadFromNotes([note]);
+        var tagsRoot = Assert.Single(
+            viewModel.RootTags,
+            tag => tag.IsNavigationItem &&
+                   tag.FullPath == TagTreeViewModel.TagsRootPath);
+        viewModel.SelectedTag = Assert.Single(
+            tagsRoot.Children,
+            tag => tag.FullPath == TagTreeViewModel.FavoritesPath);
+
+        viewModel.LoadFromNotes([note]);
+
+        Assert.NotNull(viewModel.SelectedTag);
+        Assert.False(viewModel.SelectedTag.IsNavigationItem);
+        Assert.Equal(TagTreeViewModel.FavoritesPath, viewModel.SelectedTag.FullPath);
+        Assert.False(viewModel.IsFavoritesSelected);
     }
 }

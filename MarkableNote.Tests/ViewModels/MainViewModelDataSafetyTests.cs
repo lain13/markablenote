@@ -3,6 +3,7 @@ using MarkableNote.Core.Models;
 using MarkableNote.Core.Services;
 using MarkableNote.Core.Services.Interfaces;
 using MarkableNote.Services;
+using MarkableNote.Tests.Helpers;
 using MarkableNote.ViewModels;
 
 namespace MarkableNote.Tests.ViewModels;
@@ -136,6 +137,128 @@ public sealed class MainViewModelDataSafetyTests
         Assert.False(fixture.Main.Editor.HasExternalConflict);
     }
 
+    [Fact]
+    public async Task Delete_WhenConfirmationCanceled_DoesNotCallRecycleBin()
+    {
+        await using var fixture = await ViewModelFixture.CreateAsync();
+        fixture.Prompt.DeleteConfirmed = false;
+
+        await fixture.Main.DeleteCurrentNoteAsync();
+
+        Assert.Empty(fixture.RecycleBin.RecycledPaths);
+        Assert.True(File.Exists(fixture.NoteA.FilePath));
+        Assert.Contains(fixture.NoteA, fixture.Main.NoteList.AllNotes);
+        Assert.Same(fixture.NoteA, fixture.Main.NoteList.SelectedNote);
+        Assert.Same(fixture.NoteA, fixture.Main.Editor.CurrentNote);
+    }
+
+    [Fact]
+    public async Task DeleteDirtyNote_WhenCanceled_DoesNotCallRecycleBin()
+    {
+        await using var fixture = await ViewModelFixture.CreateAsync();
+        fixture.Prompt.DeletionChoice = DirtyNoteNavigationChoice.Cancel;
+        fixture.Main.Editor.CurrentContent = "Keep unsaved deletion content";
+
+        await fixture.Main.DeleteCurrentNoteAsync();
+
+        Assert.Empty(fixture.RecycleBin.RecycledPaths);
+        Assert.Equal(
+            "Keep unsaved deletion content",
+            fixture.Main.Editor.CurrentContent);
+        Assert.True(fixture.Main.Editor.IsDirty);
+        Assert.Same(fixture.NoteA, fixture.Main.NoteList.SelectedNote);
+        Assert.True(File.Exists(fixture.NoteA.FilePath));
+    }
+
+    [Fact]
+    public async Task DeleteDirtyNote_WhenSaveFails_DoesNotContinueToRecycleBin()
+    {
+        await using var fixture = await ViewModelFixture.CreateAsync();
+        fixture.Prompt.DeletionChoice = DirtyNoteNavigationChoice.Save;
+        fixture.Main.Editor.CurrentContent = "Local edit that cannot be saved";
+        await fixture.WriteExternalVersionAsync("External edit blocks save");
+
+        await fixture.Main.DeleteCurrentNoteAsync();
+
+        Assert.Empty(fixture.RecycleBin.RecycledPaths);
+        Assert.Contains(fixture.NoteA, fixture.Main.NoteList.AllNotes);
+        Assert.Same(fixture.NoteA, fixture.Main.Editor.CurrentNote);
+        Assert.Equal(
+            "Local edit that cannot be saved",
+            fixture.Main.Editor.CurrentContent);
+        Assert.True(fixture.Main.Editor.HasExternalConflict);
+    }
+
+    [Fact]
+    public async Task Delete_WhenRecycleBinFails_PreservesDirtyEditorAndFileState()
+    {
+        await using var fixture = await ViewModelFixture.CreateAsync();
+        fixture.Prompt.DeletionChoice = DirtyNoteNavigationChoice.Discard;
+        fixture.Main.Editor.CurrentContent = "Unsaved content must survive failure";
+        var diskContent = await File.ReadAllTextAsync(
+            fixture.NoteA.FilePath,
+            TestContext.Current.CancellationToken);
+        fixture.RecycleBin.Handler = (_, _) =>
+            Task.FromException(new IOException("unsupported location"));
+
+        await fixture.Main.DeleteCurrentNoteAsync();
+
+        Assert.Single(fixture.RecycleBin.RecycledPaths);
+        Assert.Contains(fixture.NoteA, fixture.Main.NoteList.AllNotes);
+        Assert.Same(fixture.NoteA, fixture.Main.NoteList.SelectedNote);
+        Assert.Same(fixture.NoteA, fixture.Main.Editor.CurrentNote);
+        Assert.Equal(
+            "Unsaved content must survive failure",
+            fixture.Main.Editor.CurrentContent);
+        Assert.True(fixture.Main.Editor.IsDirty);
+        Assert.Equal(
+            diskContent,
+            await File.ReadAllTextAsync(
+                fixture.NoteA.FilePath,
+                TestContext.Current.CancellationToken));
+        Assert.Contains("unsupported location", fixture.Main.Editor.StatusMessage);
+    }
+
+    [Fact]
+    public async Task Delete_RemovesNoteOnlyAfterRecycleSucceeds_AndSelectsAdjacentNote()
+    {
+        await using var fixture = await ViewModelFixture.CreateAsync();
+        var notesBeforeDelete = fixture.Main.NoteList.Notes.ToList();
+        var deletedIndex = notesBeforeDelete.IndexOf(fixture.NoteA);
+        var expectedSelection = deletedIndex + 1 < notesBeforeDelete.Count
+            ? notesBeforeDelete[deletedIndex + 1]
+            : notesBeforeDelete[deletedIndex - 1];
+        var entered = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
+        fixture.RecycleBin.Handler = async (path, ct) =>
+        {
+            entered.SetResult();
+            await release.Task.WaitAsync(ct);
+            File.Delete(path);
+        };
+
+        var deleteTask = fixture.Main.DeleteCurrentNoteAsync();
+        await entered.Task.WaitAsync(
+            TimeSpan.FromSeconds(5),
+            TestContext.Current.CancellationToken);
+
+        Assert.Contains(fixture.NoteA, fixture.Main.NoteList.AllNotes);
+        Assert.Same(fixture.NoteA, fixture.Main.NoteList.SelectedNote);
+        Assert.Same(fixture.NoteA, fixture.Main.Editor.CurrentNote);
+        Assert.True(File.Exists(fixture.NoteA.FilePath));
+
+        release.SetResult();
+        await deleteTask;
+
+        Assert.DoesNotContain(fixture.NoteA, fixture.Main.NoteList.AllNotes);
+        Assert.Same(expectedSelection, fixture.Main.NoteList.SelectedNote);
+        Assert.Same(expectedSelection, fixture.Main.Editor.CurrentNote);
+        Assert.False(File.Exists(fixture.NoteA.FilePath));
+    }
+
     private sealed class ViewModelFixture : IAsyncDisposable
     {
         private ViewModelFixture(
@@ -143,6 +266,7 @@ public sealed class MainViewModelDataSafetyTests
             NoteService noteService,
             MainViewModel main,
             StubPromptService prompt,
+            FakeRecycleBinService recycleBin,
             Note noteA,
             Note noteB)
         {
@@ -150,6 +274,7 @@ public sealed class MainViewModelDataSafetyTests
             NoteService = noteService;
             Main = main;
             Prompt = prompt;
+            RecycleBin = recycleBin;
             NoteA = noteA;
             NoteB = noteB;
         }
@@ -158,6 +283,7 @@ public sealed class MainViewModelDataSafetyTests
         public NoteService NoteService { get; }
         public MainViewModel Main { get; }
         public StubPromptService Prompt { get; }
+        public FakeRecycleBinService RecycleBin { get; }
         public Note NoteA { get; }
         public Note NoteB { get; }
 
@@ -169,7 +295,8 @@ public sealed class MainViewModelDataSafetyTests
                 Guid.NewGuid().ToString("N"));
             System.IO.Directory.CreateDirectory(directory);
 
-            var noteService = new NoteService();
+            var recycleBin = new FakeRecycleBinService();
+            var noteService = new NoteService(recycleBin);
             var ct = TestContext.Current.CancellationToken;
             var noteA = await noteService.CreateNoteAsync(directory, "Note A", ct: ct);
             noteA.Body = "Original A";
@@ -203,6 +330,7 @@ public sealed class MainViewModelDataSafetyTests
                 noteService,
                 main,
                 prompt,
+                recycleBin,
                 noteA,
                 noteB);
         }
@@ -240,6 +368,9 @@ public sealed class MainViewModelDataSafetyTests
             DirtyNoteNavigationChoice.Cancel;
         public ExternalConflictChoice ConflictChoice { get; set; } =
             ExternalConflictChoice.Cancel;
+        public bool DeleteConfirmed { get; set; } = true;
+        public DirtyNoteNavigationChoice DeletionChoice { get; set; } =
+            DirtyNoteNavigationChoice.Cancel;
 
         public DirtyNoteNavigationChoice ConfirmDirtyNoteNavigation(
             Note currentNote,
@@ -252,6 +383,12 @@ public sealed class MainViewModelDataSafetyTests
         public DirtyNoteNavigationChoice ConfirmDirtyNoteDuplication(
             Note currentNote,
             bool canSave) => NavigationChoice;
+
+        public bool ConfirmMoveToRecycleBin(Note currentNote) => DeleteConfirmed;
+
+        public DirtyNoteNavigationChoice ConfirmDirtyNoteDeletion(
+            Note currentNote,
+            bool canSave) => DeletionChoice;
 
         public bool TryEditTags(Note currentNote, out string tagsText)
         {

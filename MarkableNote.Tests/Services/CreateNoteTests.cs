@@ -1,5 +1,6 @@
 using MarkableNote.Core.Helpers;
 using MarkableNote.Core.Services;
+using MarkableNote.Tests.Helpers;
 
 namespace MarkableNote.Tests.Services;
 
@@ -8,7 +9,7 @@ public sealed class CreateNoteTests
     [Fact]
     public async Task CreateNoteAsync_CreatesFileOnDisk()
     {
-        var service = new NoteService();
+        var service = new NoteService(new FakeRecycleBinService());
         var tempDir = Path.Combine(Path.GetTempPath(), $"MN_Test_{Guid.NewGuid():N}");
 
         try
@@ -32,7 +33,7 @@ public sealed class CreateNoteTests
     [Fact]
     public async Task CreateNoteAsync_WithTags_SavesTagsInFrontMatter()
     {
-        var service = new NoteService();
+        var service = new NoteService(new FakeRecycleBinService());
         var tempDir = Path.Combine(Path.GetTempPath(), $"MN_Test_{Guid.NewGuid():N}");
 
         try
@@ -63,7 +64,7 @@ public sealed class CreateNoteTests
     [Fact]
     public async Task CreateNoteAsync_WithDuplicateTitle_CreatesUniqueFile()
     {
-        var service = new NoteService();
+        var service = new NoteService(new FakeRecycleBinService());
         var tempDir = Path.Combine(Path.GetTempPath(), $"MN_Test_{Guid.NewGuid():N}");
 
         try

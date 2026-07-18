@@ -38,7 +38,7 @@ The Phase 9 tests cover persistence and reload, favorite counts/filter transitio
 - [ ] Change a note externally before favorite, pin, tag, and duplicate actions; confirm Reload / Overwrite / Cancel behavior never silently overwrites the file.
 - [ ] Confirm duplicate titles use `(Copy)`, paths remain unique, the new note opens, and favorite/pin start disabled.
 - [ ] Try all four organization actions on sample notes and confirm a clear non-saveable status appears.
-- [ ] Confirm `.trash` changes do not enter the note list and metadata saves leave no temporary files behind.
+- [ ] Confirm watcher updates remain debounced and metadata saves leave no temporary files behind.
 - [ ] Verify the compact header actions, tooltips, keyboard focus, high-DPI layout, and light/dark theme contrast on Windows.
 
 ## Non-goals

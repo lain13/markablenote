@@ -11,9 +11,13 @@ public sealed class TagService : ITagService
 
         foreach (var note in notes)
         {
+            var noteTagPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
             foreach (var tagPath in note.Tags.Where(t => !string.IsNullOrWhiteSpace(t)))
             {
-                var parts = tagPath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+                var parts = tagPath.Split(
+                    '/',
+                    StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                 var currentPath = string.Empty;
 
                 for (var i = 0; i < parts.Length; i++)
@@ -24,11 +28,13 @@ public sealed class TagService : ITagService
                     {
                         tagMap[currentPath] = new Tag { FullPath = currentPath };
                     }
-                }
 
-                if (tagMap.TryGetValue(tagPath, out var leaf))
-                    leaf.NoteCount++;
+                    noteTagPaths.Add(currentPath);
+                }
             }
+
+            foreach (var path in noteTagPaths)
+                tagMap[path].NoteCount++;
         }
 
         foreach (var tag in tagMap.Values)

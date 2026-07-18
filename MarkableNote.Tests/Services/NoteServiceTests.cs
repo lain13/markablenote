@@ -1,4 +1,5 @@
 using MarkableNote.Core.Services;
+using MarkableNote.Tests.Helpers;
 
 namespace MarkableNote.Tests.Services;
 
@@ -13,7 +14,7 @@ public class NoteServiceTests
         try
         {
             var ct = TestContext.Current.CancellationToken;
-            var service = new NoteService();
+            var service = new NoteService(new FakeRecycleBinService());
             var note = await service.CreateNoteAsync(tempDir, "Old Title", ct: ct);
 
             var renamed = await service.RenameNoteAsync(note, "New Title", ct);
@@ -31,7 +32,7 @@ public class NoteServiceTests
     }
 
     [Fact]
-    public async Task DeleteNoteAsync_MovesNoteToTrash()
+    public async Task DeleteNoteAsync_DelegatesNormalizedAbsolutePathToRecycleBin()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), "MarkableNoteTests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempDir);
@@ -39,15 +40,24 @@ public class NoteServiceTests
         try
         {
             var ct = TestContext.Current.CancellationToken;
-            var service = new NoteService();
+            var recycleBin = new FakeRecycleBinService();
+            var service = new NoteService(recycleBin);
             var note = await service.CreateNoteAsync(tempDir, "Delete Me", ct: ct);
+            note.FilePath = Path.Combine(
+                tempDir,
+                ".",
+                Path.GetFileName(note.FilePath));
+            var expectedPath = Path.GetFullPath(note.FilePath);
 
             await service.DeleteNoteAsync(note, ct);
 
             Assert.False(File.Exists(note.FilePath));
+            Assert.Equal(expectedPath, Assert.Single(recycleBin.RecycledPaths));
 
-            var trashFile = Path.Combine(tempDir, ".trash", "Delete Me.md");
-            Assert.True(File.Exists(trashFile));
+            var ordinaryHiddenDirectory = Path.Combine(
+                tempDir,
+                string.Concat(".", "trash"));
+            Assert.False(Directory.Exists(ordinaryHiddenDirectory));
         }
         finally
         {
@@ -57,27 +67,102 @@ public class NoteServiceTests
     }
 
     [Fact]
-    public async Task LoadAllNotesAsync_ExcludesNestedTrashFoldersCaseInsensitively()
+    public async Task LoadAllNotesAsync_IncludesMarkdownInOrdinaryDotPrefixedFolder()
     {
         var tempDir = CreateTempDirectory();
 
         try
         {
             var ct = TestContext.Current.CancellationToken;
-            var service = new NoteService();
+            var service = new NoteService(new FakeRecycleBinService());
             await service.CreateNoteAsync(tempDir, "Visible", ct: ct);
 
-            var nestedTrash = Path.Combine(tempDir, "Archive", ".TRASH", "Nested");
-            Directory.CreateDirectory(nestedTrash);
+            var ordinaryHiddenDirectory = Path.Combine(
+                tempDir,
+                "Archive",
+                string.Concat(".", "trash"),
+                "Nested");
+            Directory.CreateDirectory(ordinaryHiddenDirectory);
             await File.WriteAllTextAsync(
-                Path.Combine(nestedTrash, "Hidden.md"),
-                "# Hidden",
+                Path.Combine(ordinaryHiddenDirectory, "Included.md"),
+                "# Included",
                 ct);
 
             var notes = await service.LoadAllNotesAsync(tempDir, ct);
 
-            var note = Assert.Single(notes);
-            Assert.Equal("Visible", note.Title);
+            Assert.Equal(2, notes.Count);
+            Assert.Contains(notes, note => note.Title == "Visible");
+            Assert.Contains(notes, note => note.Title == "Included");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task LoadAllNotesAsync_WithCanceledToken_ThrowsForEmptyVault()
+    {
+        var tempDir = CreateTempDirectory();
+
+        try
+        {
+            var service = new NoteService(new FakeRecycleBinService());
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                service.LoadAllNotesAsync(tempDir, cts.Token));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task DeleteNoteAsync_WhenFileChangedExternally_BlocksRecycleBinCall()
+    {
+        var tempDir = CreateTempDirectory();
+
+        try
+        {
+            var ct = TestContext.Current.CancellationToken;
+            var recycleBin = new FakeRecycleBinService();
+            var service = new NoteService(recycleBin);
+            var note = await service.CreateNoteAsync(tempDir, "Changed", ct: ct);
+            var externalContent = "# External change\n";
+            await File.WriteAllTextAsync(note.FilePath, externalContent, ct);
+
+            await Assert.ThrowsAsync<NoteConflictException>(() =>
+                service.DeleteNoteAsync(note, ct));
+
+            Assert.Empty(recycleBin.RecycledPaths);
+            Assert.Equal(externalContent, await File.ReadAllTextAsync(note.FilePath, ct));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task DeleteNoteAsync_WhenFileWasRemovedExternally_DoesNotReportSuccess()
+    {
+        var tempDir = CreateTempDirectory();
+
+        try
+        {
+            var ct = TestContext.Current.CancellationToken;
+            var recycleBin = new FakeRecycleBinService();
+            var service = new NoteService(recycleBin);
+            var note = await service.CreateNoteAsync(tempDir, "Removed", ct: ct);
+            File.Delete(note.FilePath);
+
+            await Assert.ThrowsAsync<NoteConflictException>(() =>
+                service.DeleteNoteAsync(note, ct));
+
+            Assert.Empty(recycleBin.RecycledPaths);
         }
         finally
         {
@@ -93,7 +178,7 @@ public class NoteServiceTests
         try
         {
             var ct = TestContext.Current.CancellationToken;
-            var service = new NoteService();
+            var service = new NoteService(new FakeRecycleBinService());
             var note = await service.CreateNoteAsync(tempDir, "Atomic", ct: ct);
             note.Body = "First line\n\nSecond line";
 
@@ -117,7 +202,7 @@ public class NoteServiceTests
         try
         {
             var ct = TestContext.Current.CancellationToken;
-            var service = new NoteService();
+            var service = new NoteService(new FakeRecycleBinService());
             var path = Path.Combine(tempDir, "Broken.md");
             var original = "---\ntitle: [broken\n# body";
             await File.WriteAllTextAsync(path, original, ct);
@@ -143,7 +228,7 @@ public class NoteServiceTests
         try
         {
             var ct = TestContext.Current.CancellationToken;
-            var service = new NoteService();
+            var service = new NoteService(new FakeRecycleBinService());
             var note = await service.CreateNoteAsync(tempDir, "Conflict", ct: ct);
             note.Body = "Local edit";
             var externalContent = "# External edit\n";
@@ -171,7 +256,7 @@ public class NoteServiceTests
         try
         {
             var ct = TestContext.Current.CancellationToken;
-            var service = new NoteService();
+            var service = new NoteService(new FakeRecycleBinService());
             var source = await service.CreateNoteAsync(
                 tempDir,
                 "Source",

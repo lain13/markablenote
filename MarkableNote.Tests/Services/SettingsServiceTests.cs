@@ -1,4 +1,5 @@
 using MarkableNote.Core.Models;
+using MarkableNote.Core.Services;
 using System.Text.Json;
 
 namespace MarkableNote.Tests.Services;
@@ -30,5 +31,16 @@ public class SettingsServiceTests
         Assert.Equal(settings.NoteListWidth, restored.NoteListWidth);
         Assert.Equal(settings.PreviewWidth, restored.PreviewWidth);
         Assert.Equal(settings.LastOpenedNoteId, restored.LastOpenedNoteId);
+    }
+
+    [Fact]
+    public async Task LoadAsync_WithCanceledToken_Throws()
+    {
+        var service = new SettingsService();
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            service.LoadAsync(cts.Token));
     }
 }

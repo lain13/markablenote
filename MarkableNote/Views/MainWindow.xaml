@@ -87,6 +87,8 @@
 
                         <Button Content="Delete"
                                 Command="{Binding DeleteCurrentNoteCommand}"
+                                ToolTip="Move the current note to the Windows Recycle Bin"
+                                AutomationProperties.Name="Move note to Windows Recycle Bin"
                                 Margin="8,0,0,0" />
 
                         <Button Content="Commands"
@@ -227,7 +229,7 @@
                                            FontSize="11"
                                            Margin="0,8,0,0">
                                     <Run Text="Visible notes: " />
-                                    <Run Text="{Binding NoteList.Notes.Count}" />
+                                    <Run Text="{Binding NoteList.Notes.Count, Mode=OneWay}" />
                                 </TextBlock>
                             </StackPanel>
                         </Border>

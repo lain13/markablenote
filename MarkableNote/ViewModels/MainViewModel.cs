@@ -319,44 +319,99 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        var title = Editor.CurrentNote.Title;
-
-        var confirm = System.Windows.MessageBox.Show(
-            $"Move '{title}' to trash?",
-            "Delete Note",
-            System.Windows.MessageBoxButton.YesNo,
-            System.Windows.MessageBoxImage.Warning);
-
-        if (confirm != System.Windows.MessageBoxResult.Yes)
-            return;
-
         var noteToDelete = Editor.CurrentNote;
+
+        if (!_userPromptService.ConfirmMoveToRecycleBin(noteToDelete))
+        {
+            Editor.SetStatus("Delete canceled; note was not moved");
+            return;
+        }
+
+        _autosaveCts?.Cancel();
+
+        if (Editor.IsDirty)
+        {
+            var choice = _userPromptService.ConfirmDirtyNoteDeletion(
+                noteToDelete,
+                Editor.CanSaveCurrentNote);
+
+            if (choice == DirtyNoteNavigationChoice.Discard)
+            {
+                if (Editor.HasExternalConflict)
+                {
+                    Editor.SetStatus("Delete blocked because the note changed externally");
+                    return;
+                }
+            }
+            else if (!await ResolveDirtyCurrentNoteAsync(
+                         noteToDelete,
+                         choice,
+                         "Delete canceled; unsaved changes kept"))
+            {
+                return;
+            }
+
+            if (Editor.CurrentNote is null)
+                return;
+
+            noteToDelete = Editor.CurrentNote;
+        }
+
+        if (Editor.HasExternalConflict)
+        {
+            Editor.SetStatus("Delete blocked because the note changed externally");
+            return;
+        }
+
+        var title = noteToDelete.Title;
+        var currentIndex = NoteList.Notes.IndexOf(noteToDelete);
+        Note? nextSelection = null;
+
+        if (currentIndex >= 0)
+        {
+            nextSelection = currentIndex + 1 < NoteList.Notes.Count
+                ? NoteList.Notes[currentIndex + 1]
+                : currentIndex > 0
+                    ? NoteList.Notes[currentIndex - 1]
+                    : null;
+        }
 
         TrackInternalFileOperation(noteToDelete.FilePath);
 
         try
         {
             await _noteService.DeleteNoteAsync(noteToDelete);
-
-            _isApplyingSelectedNote = true;
-            try
-            {
-                NoteList.RemoveNote(noteToDelete);
-            }
-            finally
-            {
-                _isApplyingSelectedNote = false;
-            }
-
-            TagTree.LoadFromNotes(NoteList.AllNotes);
-            Editor.LoadNote(NoteList.SelectedNote);
-
-            Editor.SetStatus($"Moved to trash: {title}");
+        }
+        catch (NoteConflictException)
+        {
+            Editor.MarkExternalConflict();
+            Editor.SetStatus("Delete blocked because the note changed externally");
+            return;
+        }
+        catch (Exception ex)
+        {
+            Editor.SetStatus(
+                $"Could not move note to Windows Recycle Bin: {ex.Message}");
+            return;
         }
         finally
         {
             ScheduleInternalFileOperationExpiry(noteToDelete.FilePath);
         }
+
+        _isApplyingSelectedNote = true;
+        try
+        {
+            NoteList.RemoveNote(noteToDelete, nextSelection?.FilePath);
+        }
+        finally
+        {
+            _isApplyingSelectedNote = false;
+        }
+
+        TagTree.LoadFromNotes(NoteList.AllNotes);
+        Editor.LoadNote(NoteList.SelectedNote);
+        Editor.SetStatus($"Moved to Windows Recycle Bin: {title}");
     }
 
     [RelayCommand]
@@ -856,8 +911,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private async Task HandleExternalChangedAsync(string path)
     {
-        if (FileSystemWatcherHelper.IsInsideTrash(path) ||
-            _internalSavePaths.ContainsKey(path))
+        if (_internalSavePaths.ContainsKey(path))
         {
             return;
         }
@@ -914,8 +968,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private async Task HandleExternalDeletedAsync(string path)
     {
-        if (FileSystemWatcherHelper.IsInsideTrash(path) ||
-            _internalSavePaths.ContainsKey(path))
+        if (_internalSavePaths.ContainsKey(path))
         {
             return;
         }
@@ -957,9 +1010,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private async Task HandleExternalRenamedAsync(string oldPath, string newPath)
     {
-        if (FileSystemWatcherHelper.IsInsideTrash(oldPath) ||
-            FileSystemWatcherHelper.IsInsideTrash(newPath) ||
-            _internalSavePaths.ContainsKey(oldPath) ||
+        if (_internalSavePaths.ContainsKey(oldPath) ||
             _internalSavePaths.ContainsKey(newPath))
         {
             return;
@@ -1210,7 +1261,7 @@ public sealed partial class MainViewModel : ObservableObject
             new CommandPaletteItemViewModel
             {
                 Title = "Delete Current Note",
-                Description = "Move the selected note to trash",
+                Description = "Move the selected note to the Windows Recycle Bin",
                 Command = DeleteCurrentNoteCommand
             },
             new CommandPaletteItemViewModel

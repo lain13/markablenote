@@ -11,6 +11,7 @@ public sealed class Tag
 
     public List<Tag> Children { get; set; } = new();
     public int NoteCount { get; set; }
+    public bool IsNavigationItem { get; set; }
 
     public bool IsNotebook => FullPath.StartsWith("Notebooks/",
         StringComparison.OrdinalIgnoreCase);

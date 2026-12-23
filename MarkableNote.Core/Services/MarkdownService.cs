@@ -4,6 +4,7 @@ using Markdig;
 using Markdig.Extensions.AutoIdentifiers;
 using Markdig.Extensions.TaskLists;
 using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
 using System.Net;
 using System.Text.RegularExpressions;
 
@@ -46,17 +47,7 @@ public sealed class MarkdownService : IMarkdownService
     {
         if (string.IsNullOrEmpty(markdown)) return string.Empty;
 
-        var expanded = WikiLinkPattern.Replace(markdown, match =>
-        {
-            var label = match.Groups["label"].Value.Trim();
-            var target = match.Groups["target"].Success
-                ? match.Groups["target"].Value.Trim()
-                : label.EndsWith(".md", StringComparison.OrdinalIgnoreCase)
-                    ? label
-                    : $"{label}.md";
-            return $"[{label}](@note/{target})";
-        });
-
+        var expanded = ExpandWikiLinks(markdown);
         var html = AddTaskCheckboxMetadata(Markdown.ToHtml(expanded, _pipeline));
         if (string.IsNullOrWhiteSpace(context?.AttachmentsPath))
             return html;
@@ -106,6 +97,40 @@ public sealed class MarkdownService : IMarkdownService
         return markdown[..(markerStart + 1)] +
                replacement +
                markdown[(markerStart + 2)..];
+    }
+
+    private string ExpandWikiLinks(string markdown)
+    {
+        // The preview refreshes on every edit, so only notes that contain
+        // wiki links pay for the extra parse that locates code.
+        if (!WikiLinkPattern.IsMatch(markdown))
+            return markdown;
+
+        var codeSpans = Markdown.Parse(markdown, _pipeline)
+            .Descendants()
+            .Where(node => node is CodeBlock or CodeInline)
+            .Select(node => node.Span)
+            .ToList();
+
+        return WikiLinkPattern.Replace(markdown, match =>
+        {
+            if (codeSpans.Any(span =>
+                    match.Index >= span.Start && match.Index <= span.End))
+            {
+                return match.Value;
+            }
+
+            var label = match.Groups["label"].Value.Trim();
+            var target = match.Groups["target"].Success
+                ? match.Groups["target"].Value.Trim()
+                : label.EndsWith(".md", StringComparison.OrdinalIgnoreCase)
+                    ? label
+                    : $"{label}.md";
+
+            // Markdown link targets cannot contain raw spaces. The host decodes
+            // the target before it looks up the note.
+            return $"[{label}](@note/{target.Replace(" ", "%20")})";
+        });
     }
 
     private static string AddTaskCheckboxMetadata(string html)

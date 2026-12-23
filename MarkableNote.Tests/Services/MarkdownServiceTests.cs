@@ -45,6 +45,50 @@ public class MarkdownServiceTests
         Assert.Contains(">Label</a>", html);
     }
 
+    [Theory]
+    [InlineData("[[My Note]]", "<a href=\"@note/My%20Note.md\">My Note</a>")]
+    [InlineData("[[Label|My Note.md]]", "<a href=\"@note/My%20Note.md\">Label</a>")]
+    [InlineData("[[Label|My%20Note.md]]", "<a href=\"@note/My%20Note.md\">Label</a>")]
+    public void ToHtml_WikiLinkWithSpaces_ProducesLink(
+        string markdown,
+        string expected)
+    {
+        var html = new MarkdownService().ToHtml(markdown);
+
+        Assert.Contains(expected, html);
+    }
+
+    [Theory]
+    [InlineData("```bash\nif [[ -f a.txt ]]; then echo hi; fi\n```", "[[ -f a.txt ]]")]
+    [InlineData("```mermaid\ngraph TD\n  A[[Subroutine]]\n```", "A[[Subroutine]]")]
+    [InlineData("Text\n\n    [[Indented]]", "[[Indented]]")]
+    [InlineData("> ```\r\n> [[Quoted]]\r\n> ```", "[[Quoted]]")]
+    [InlineData("- item\n\n  ```\n  [[Listed]]\n  ```", "[[Listed]]")]
+    [InlineData("Use `[[Inline]]` here", "<code>[[Inline]]</code>")]
+    [InlineData("| A | B |\n| --- | --- |\n| x | `[[Cell]]` |", "<code>[[Cell]]</code>")]
+    public void ToHtml_WikiSyntaxInsideCode_IsRenderedLiterally(
+        string markdown,
+        string expected)
+    {
+        var html = new MarkdownService().ToHtml(markdown);
+
+        Assert.Contains(expected, html);
+        Assert.DoesNotContain("@note/", html);
+    }
+
+    [Fact]
+    public void ToHtml_WikiLinksAroundCode_AreStillLinked()
+    {
+        var html = new MarkdownService().ToHtml(
+            "[[Before]] `[[Code]]` [[After]]\n\n```\n[[Block]]\n```\n\n[[Last]]");
+
+        Assert.Contains("<a href=\"@note/Before.md\">Before</a>", html);
+        Assert.Contains("<a href=\"@note/After.md\">After</a>", html);
+        Assert.Contains("<a href=\"@note/Last.md\">Last</a>", html);
+        Assert.Contains("<code>[[Code]]</code>", html);
+        Assert.Contains("[[Block]]", html);
+    }
+
     [Fact]
     public void ToHtml_WithAttachmentContext_ResolvesSafeFileUri()
     {

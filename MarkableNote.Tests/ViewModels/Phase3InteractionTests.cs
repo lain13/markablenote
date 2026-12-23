@@ -23,6 +23,30 @@ public sealed class Phase3InteractionTests
         Assert.Same(second, fixture.Main.Editor.CurrentNote);
     }
 
+    [Theory]
+    [InlineData("Example")]
+    [InlineData("My Note")]
+    [InlineData("Note A (Copy)")]
+    [InlineData("100% done")]
+    [InlineData("회의 기록 2026")]
+    public async Task RenderedWikiLink_OpensNoteWithMatchingFileName(string name)
+    {
+        using var fixture = new MainFixture(new AppSettings());
+        var first = new Note { FilePath = "First.md", Title = "First", Body = "A" };
+        var linked = new Note { FilePath = $"{name}.md", Title = name, Body = "B" };
+        fixture.Main.NoteList.LoadNotes([first, linked], first.FilePath);
+        fixture.Main.Editor.LoadNote(first);
+
+        var html = new MarkdownService().ToHtml($"See [[{name}]].");
+        var href = System.Text.RegularExpressions.Regex.Match(html, "href=\"([^\"]+)\"");
+        Assert.True(href.Success, html);
+
+        await fixture.Main.ActivatePreviewLinkAsync(
+            System.Net.WebUtility.HtmlDecode(href.Groups[1].Value));
+
+        Assert.Same(linked, fixture.Main.Editor.CurrentNote);
+    }
+
     [Fact]
     public async Task ActivatePreviewLink_AppliesSearchAndNestedTag()
     {
